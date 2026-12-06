@@ -4,7 +4,7 @@ Build the first Chartlang Lab screen for the C01 technical-analysis demo: **tren
 
 ## Current State
 
-The Lab is a standalone MIT-licensed scaffold with two upstream script seeds and no running app. Read-only inspection of Chartlang at [`9091d63`](https://github.com/outraday-org/chartlang/tree/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec) found the needed real WebGL2 multi-pane adapter, worker-host pattern and an almost exact indicator example. The intended Lab combination has not been run yet.
+The standalone Lab now runs a synthetic daily series through Chartlang and the WebGL2 multipane adapter vendored from [`9091d63`](https://github.com/outraday-org/chartlang/tree/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec). See the [run instructions](../../README.md#run-the-lab-locally) and [browser findings](X-1-webgl-chart-and-indicators.md#findings).
 
 ## Target State
 
@@ -33,7 +33,7 @@ Task 1: standalone WebGL chart → actual EMA/RSI plots → responsive verificat
 
 | # | Task | Type | Dependencies | Est. Complexity |
 | --- | --- | --- | --- | --- |
-| 1 | [Build the basic WebGL chart with EMA and RSI](1-webgl-chart-and-indicators.md) | Frontend / Runtime | None | Medium |
+| 1 | [Build the basic WebGL chart with EMA and RSI](X-1-webgl-chart-and-indicators.md) — DONE | Frontend / Runtime | None | Medium |
 
 ## Code Reuse
 

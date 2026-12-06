@@ -2,11 +2,28 @@
 
 An open-source home for chart experiments you can replay: write an indicator in TypeScript, watch it run one day at a time, and see what changes when you turn its signals into a strategy.
 
-**Status:** local repository scaffold. The website, market-data connector, replay and backtester are not implemented. No market data is included.
+**Status:** the local indicator demo runs. The market-data connector, replay and backtester are not implemented. No market data is included.
+
+## Run the Lab locally
+
+- **Runtime:** Node.js 24+ and a browser with WebGL2. Use pnpm 9.12.0 (pinned in `package.json`).
+- **Install:** `pnpm install --frozen-lockfile`
+- **Develop:** `pnpm dev` and open the printed localhost address. On each start, the Node compiler writes the trusted study's `.chart.js` and manifest to `public/study/`. If you change the study source while Vite is running, rerun `pnpm study:compile` and refresh.
+- **Test:** `pnpm test` runs the fixture validation and real Chartlang compiler/host tests without a browser.
+
+No keys, sibling checkout, external runtime requests or service are required. The browser only reads local study assets and runs their code in a dedicated module Worker.
 
 ## First demo: chart and indicators
 
-Start with [the basic WebGL chart task](tasks/basic-webgl-chart/README.md). One chart, one checked-in synthetic daily series and two panes: close plus EMA 20/50 above, RSI (14) with 30/70 guides below. Both panes share the date range and hover date, not the value axis. Use React and Vite and reuse the [Chartlang WebGL adapter example](https://github.com/outraday-org/chartlang/tree/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/examples/webgl-adapter). Present the source and date range on the chart; render a close line, not fabricated candles. The first demo explains why trend and momentum can disagree, not what to buy or sell.
+The [basic WebGL chart](tasks/basic-webgl-chart/README.md) shows one synthetic series of 140 daily closes, including weekends. The upper pane shows close and EMA 20/50 in simulated index points; the lower pane displays RSI (14) on a 0–100 scale with 30 and 70 guides. Hover or tap either pane to inspect the same UTC date; use left/right arrows with the plot focused, or open the observation table. Drag to pan, scroll to zoom, double-click to reset. The fast EMA control offers 10, 20 and 30 without moving the date window.
+
+The initial date, April 27, illustrates the difference: EMA 20 is above EMA 50 (124.87 vs 121.36), while RSI has dropped below its midpoint (41.74). These are synthetic observations, not market prices or trading recommendations.
+
+### Chartlang provenance
+
+The Lab vendors the runtime dependency closure of the MIT-licensed [upstream WebGL example](https://github.com/outraday-org/chartlang/tree/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/examples/webgl-adapter/src) at `9091d63882fadcef8f1d41e9d007b3d0fea0d2ec`, with its [original licence](src/vendor/webgl/LICENSE) and source headers. Lab changes are limited to mandatory WebGL2, container resizing and axis observation, atomic history replacement preserving the view, close-only rendering, fixed RSI scale, input capability and legible line/axis styles. The upstream multipane renderer and its pan/zoom/reset controller are reused. The sibling 2D layer draws text labels; it is not a fallback chart.
+
+The mount follows the pinned [React starter adapter seam](https://github.com/outraday-org/chartlang/blob/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/apps/react-starter/src/lib/chart/activeAdapter.ts) and the [published module Worker convention](https://github.com/outraday-org/chartlang/blob/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/packages/host-worker/scripts/buildWorkerBoot.ts). The [Lab study](examples/trend-and-momentum.chart.ts) adapts the upstream [explicit pane routing](https://github.com/outraday-org/chartlang/blob/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/examples/scripts/explicit-pane-routing.chart.ts) and [close plot](https://github.com/outraday-org/chartlang/blob/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/examples/scripts/idiom-pane-routing.chart.ts) examples. The lockfile pins compiler 1.16.1, core and runtime 1.15.0, adapter-kit 1.13.0 and host-worker 1.7.1.
 
 ## Follow-up demos
 

@@ -1,0 +1,33 @@
+{
+  "name": "chartlang-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@9.12.0",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "study:compile": "node scripts/compile-study.mjs",
+    "dev": "pnpm study:compile && vite --host 127.0.0.1",
+    "test": "node --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@invinite-org/chartlang-adapter-kit": "1.13.0",
+    "@invinite-org/chartlang-core": "1.15.0",
+    "@invinite-org/chartlang-host-worker": "1.7.1",
+    "@invinite-org/chartlang-runtime": "1.15.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@invinite-org/chartlang-compiler": "1.16.1",
+    "vite": "7.2.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "@invinite-org/chartlang-adapter-kit": "1.13.0",
+      "@invinite-org/chartlang-core": "1.15.0",
+      "@invinite-org/chartlang-runtime": "1.15.0"
+    }
+  }
+}

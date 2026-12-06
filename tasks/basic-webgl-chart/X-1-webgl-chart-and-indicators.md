@@ -1,6 +1,6 @@
 # 1 · Build the basic WebGL chart with EMA and RSI
 
-> **Status: TODO**
+> **Status: DONE** — local implementation and verification complete; no deployment.
 
 ## Goal
 
@@ -44,3 +44,11 @@ Paths are relative to the Lab root; adapt names if the reused starter provides a
 - Main pane shows close and EMA 20/50; the subpane shows RSI (14) and 30/70 with an independent axis. Shared date cursor and date range align in both directions. EMA adjustment changes its rendered output and leaves the other studies intact.
 - Simulation label, date range and indicator values read at 360 px. Invalid input and unsupported WebGL fail visibly. Renderer verification is documented, not inferred from jsdom.
 - No replay, backtest, recording, upload, commit or release as part of this task unless separately requested.
+
+## Findings
+
+- **Standalone:** installed the pinned dependencies in the Lab. In a separate scratch checkout containing only the app files, `pnpm install --offline --frozen-lockfile`, `pnpm study:compile` and `pnpm test` worked without the upstream checkout, credentials or market data. All six offline tests passed. The compiler/host test reloads the same study through the upstream Worker protocol and checks exact close values, pane IDs, guides, RSI warm-up, and unchanged slow EMA/RSI across fast EMA inputs.
+- **Real render:** ran `pnpm dev --port 5187 --strictPort` and drove Google Chrome 158.0.8127.108 at 1360×850 and 360×800, both DPR 2, using ANGLE Vulkan **SwiftShader (software WebGL2)**. Draw-call instrumentation observed three multi-point line strips in the price viewport and one in RSI. At desktop the backbuffer was 2532×882 for a 1266×441 CSS canvas. These are rendering checks, not hardware or performance claims.
+- **Interactions:** either pane selected the same UTC day before and after wheel zoom and drag pan. Both touch taps selected April 7 at 360 px, with no horizontal overflow. Keyboard arrows selected a different day and double-click restored the initial range. At March 19, EMA 20→10 changed 114.23→115.67 and moved its plotted marker; close 117.40, EMA 50 at 110.90 and RSI 79.56 did not change. The selected day and the panned February 3–April 24 range stayed put. Rapid 20→10→30 edits settled on 30. The default April 27 readout shows the fast EMA above the slow EMA and RSI below its midpoint.
+- **Failure and cleanup:** empty and invalid fixtures showed named errors and created no canvas or Worker. Chrome with `--disable-webgl` showed the WebGL2-unavailable message. Forced context loss showed the retry message, terminated the active Worker and released its renderer; Retry opened one fresh context with one live Worker. Normal React unmount after a drawn frame also removed both canvases, terminated both Worker instances (including the Strict Mode probe), and released the program, buffers and both contexts. The harness saw Vite HMR WebSocket access noise in intercepted HTML cases, not application errors.
+- **Local proof:** A local browser harness recorded the draw calls, interaction results, desktop and 360 px screenshots and the WebGL-unavailable state. The proof files are intentionally not committed. No recording, deployment, lint, typecheck or production build was performed.
