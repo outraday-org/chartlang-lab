@@ -1,0 +1,30 @@
+# Chartlang Lab
+
+An open-source home for chart experiments you can replay: write an indicator in TypeScript, watch it run one day at a time, and see what changes when you turn its signals into a strategy.
+
+**Status:** local repository scaffold. The website, market-data connector, replay and backtester are not implemented. No market data is included.
+
+## First demo: chart and indicators
+
+Start with [the basic WebGL chart task](tasks/basic-webgl-chart/README.md). One chart, one checked-in synthetic daily series and two panes: close plus EMA 20/50 above, RSI (14) with 30/70 guides below. Both panes share the date range and hover date, not the value axis. Use React and Vite and reuse the [Chartlang WebGL adapter example](https://github.com/outraday-org/chartlang/tree/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/examples/webgl-adapter). Present the source and date range on the chart; render a close line, not fabricated candles. The first demo explains why trend and momentum can disagree, not what to buy or sell.
+
+## Follow-up demos
+
+1. **Replay:** Play, pause and step one session. Hide future prices, indicators and alert markers until their bar is revealed; warm up only on earlier bars. Display a dated feed of **simulated** alerts. No live notification delivery or trading.
+2. **Backtest:** Compare one crossover rule in separate trend and sideways windows. Start with one symbol, long/cash and explicit fees/slippage. A signal based on day D's close fills no earlier than the next available close if closes are the only observations. Show net return, buy-and-hold, equity curve, max drawdown and trade count, with window, price basis and assumptions visible. Label price return if dividends are excluded; only use data with a known corporate-action basis. Do not rank strategies or optimize parameters on the evaluation window. Add deterministic tests for crossover, next-bar fills and costs before interpreting returns.
+3. **Media:** Keep the chart and its key readings legible at 360 px. Put symbol, dates, source and simulation label in the visual itself. Record clips only once the relevant case runs; no recording is required in Task 1.
+
+## Task workflow
+
+Specs live under [`tasks/`](tasks/README.md); repository-root skills provide `/write-tasks`, `/validate-tasklist` and `/execute-tasklist`. Start a session in the Lab root to use them.
+
+## Daily data and publication rights
+
+Use daily equity closes from a publicly documented API **once the exact dataset and plan allow public display in the site, stills and clips**. Public API access is not a redistribution licence. Do not commit raw prices or put provider keys in the browser. Track source, exchange/session date, adjustment basis and attribution. Until rights are verified, use clearly labelled synthetic fixtures for engineering. An optional no-key real-data example can use [ECB daily EUR/USD reference rates](https://data.ecb.europa.eu/help/api/data), with [ECB reuse conditions](https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html) and attribution. These are **reference rates**, not equity closes or executable fills, so label that demo separately.
+
+## Starting examples
+
+- [`examples/ema-cross.chart.ts`](examples/ema-cross.chart.ts) — two overlays plus a crossover alert.
+- [`examples/order-ema-cross.chart.ts`](examples/order-ema-cross.chart.ts) — order-emitting strategy seed. Crossover examples are teaching tools, not recommendations.
+
+Both files are copied unmodified from [Chartlang at `9091d63`](https://github.com/outraday-org/chartlang/tree/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/examples/scripts). See [MIT licence](LICENSE) for code. Third-party market data does not inherit that licence.
