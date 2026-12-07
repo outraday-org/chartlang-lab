@@ -9,6 +9,7 @@ import {
     type Capabilities,
     type PlotEmission,
     type RunnerEmissions,
+    type XWindow,
     defineAdapter,
     medianBarSpacing,
 } from "@invinite-org/chartlang-adapter-kit";
@@ -124,6 +125,7 @@ export type CreateWebglAdapterOpts = {
     // Lab options: close-only marks, one fixed indicator scale, and shared-axis observation.
     readonly closeOnly?: boolean;
     readonly fixedYRanges?: Readonly<Record<string, readonly [number, number]>>;
+    readonly replayXWindow?: (barCount: number) => XWindow;
     readonly requireWebgl2?: boolean;
     readonly onAxes?: (info: AxisRenderInfo) => void;
     readonly onRenderError?: (error: Error) => void;
@@ -529,6 +531,7 @@ export function createWebglAdapter(opts: CreateWebglAdapterOpts): WebglAdapterHa
         renderer.update(buildFrame(state, layout(), {
             closeOnly: opts.closeOnly,
             fixedYRanges: opts.fixedYRanges,
+            replayXWindow: opts.replayXWindow,
         }));
         renderer.scheduleDraw();
     };
@@ -553,7 +556,9 @@ export function createWebglAdapter(opts: CreateWebglAdapterOpts): WebglAdapterHa
             dataBounds: () => {
                 const { bars } = state;
                 if (bars.length === 0) return { xMin: 0, xMax: 1 };
-                return { xMin: 0, xMax: bars.length - 1 };
+                return opts.replayXWindow
+                    ? { xMin: -0.5, xMax: opts.replayXWindow(bars.length).xMax }
+                    : { xMin: 0, xMax: bars.length - 1 };
             },
             requestRender,
         });

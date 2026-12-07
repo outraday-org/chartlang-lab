@@ -3,7 +3,7 @@
 import { createWorkerHost, type HostCompiledScript } from "@invinite-org/chartlang-host-worker";
 import StudyWorker from "@invinite-org/chartlang-host-worker/worker-boot?worker";
 import type { DailyCandle } from "./daily-ohlc";
-import { createReplay, type ReplaySnapshot } from "./replay";
+import { createReplay, DEMO_REPLAY, replayTimeWindow, type ReplayConfig, type ReplaySnapshot } from "./replay";
 import { DEFAULT_FAST_LENGTH, historyFrom, readStudy, type FastLength, type StudyReadings } from "./study";
 import type { AxisRenderInfo } from "./vendor/webgl/axes";
 import { WEBGL_CAPABILITIES } from "./vendor/webgl/capabilities";
@@ -25,6 +25,7 @@ type MountOptions = {
   onSelect: (index: number) => void;
   onStudy: (length: FastLength, readings: StudyReadings) => void;
   onReplay?: (snapshot: ReplaySnapshot) => void;
+  replayConfig?: ReplayConfig;
   onError: (message: string) => void;
 };
 
@@ -110,6 +111,7 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
     const last = Math.min((opts.onReplay ? replayCount : rows.length) - 1, Math.floor(xMax));
     if (last < first) return;
     const candidate = Math.round(xMin + (x / rect.width) * (xMax - xMin));
+    if (opts.onReplay && candidate >= replayCount) return;
     opts.onSelect(Math.min(last, Math.max(first, candidate)));
   }
 
@@ -137,6 +139,7 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
     finally { running = false; }
   }
 
+  const replayConfig = opts.replayConfig ?? DEMO_REPLAY;
   const recovery = opts.onReplay ? "Reset replay" : "Retry chart";
   const contextLost = () => new Error(`The WebGL2 context was lost. ${recovery} to open a new context.`);
 
@@ -147,17 +150,18 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
     host = createWorkerHost({
       workerLike: new StudyWorker(),
       capabilities: WEBGL_CAPABILITIES,
-      resolveInputs: () => ({ fastLength: activeLength }),
+      resolveInputs: () => ({ fastLength: activeLength, replayLevel: replayConfig.level, showReplayLevel: Boolean(opts.onReplay) }),
       onWorkerError: (message) => fail(new Error(`Chartlang worker: ${message}`)),
     });
     adapter = createWebglAdapter({
       canvas,
       host,
       candleSource: { async *[Symbol.asyncIterator]() { if (event) yield event; } },
-      // The replay feed is the sole alert surface; normal inspection never shows badges.
+      // The App paints markers from the same committed snapshot as the feed.
       alertBadgeFilter: () => false,
       devicePixelRatio: window.devicePixelRatio || 1,
       initialVisibleBars: 120,
+      replayXWindow: opts.onReplay ? (count) => replayTimeWindow(count, replayConfig.source === "import" ? 32 : 120) : undefined,
       palette: { ...DEFAULT_PALETTE, gridLine: "#26343b", candleWick: "#99a9b0" },
       requireWebgl2: true,
       fixedYRanges: { rsi: [0, 100] },
@@ -186,7 +190,7 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
           },
         });
         if (!signal.aborted && gl?.isContextLost()) throw contextLost();
-      });
+      }, replayConfig);
     }
     void loadStudy(signal).then(async (compiled) => {
       if (signal.aborted) return;

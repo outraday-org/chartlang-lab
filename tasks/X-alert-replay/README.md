@@ -4,7 +4,7 @@ Build the C02 demo: a Chartlang rule fires only when the bar that crosses its th
 
 ## Current State
 
-[The WebGL chart baseline](../basic-webgl-chart/README.md), daily OHLC candles, private JSON import and manual alert replay are implemented. The normal view loads full history and recomputes its EMA/RSI study when an input changes. Replay uses only the built-in synthetic candles and the same worker and renderer, with a committed prefix and a local alert feed. Importing a private series disables replay until the demo is restored.
+[The WebGL chart baseline](../X-basic-webgl-chart/README.md), daily OHLC candles, private JSON import and alert replay are implemented. The normal view loads full history and recomputes its EMA/RSI study when an input changes. Both the synthetic demo and private imports use the same worker and renderer, with a committed prefix and a local alert feed. Imported replay uses an explicit starting session and price level. Playback can speed through every remaining bar without skipping.
 
 ## Target State
 
@@ -14,14 +14,19 @@ The existing Lab offers an explicit replay mode. Warm-up uses only earlier bars;
 
 | Decision | Rationale |
 | --- | --- |
-| One threshold rule: close crosses below 128 | The day before, the cross and the day after make the timing easy to see. |
-| Stop at manual step and reset | Enough for the demo without an autoplay clock or scrubber. |
+| Configurable close crossing | The synthetic fixture uses 128; imported data uses the selected level in the same worker rule. |
+| Manual steps and speed-controlled playback | Both paths reveal a confirmed bar at a time; playback waits for each step to finish. |
 | Reveal a committed prefix, not a CSS mask | Axis extents, indicators, date picker and observation table cannot leak future bars. |
 | One worker and renderer for the active view | Keep the example's existing integration; no parallel chart or JS implementation of the signal. |
 
 ## Preflight Gate
 
-None. Replay was implemented against the WebGL baseline in isolation, then integrated with OHLC candles and private import. The combined version passed `pnpm test` (12 tests), `pnpm study:compile`, and local Chrome replay walkthroughs at 1200 px and 360 px. A synthetic OHLC JSON file also verified that local import preserved exact prices and dates, disabled replay on private data, and restored replay on **Reset demo**.
+None. Replay was implemented against the WebGL baseline in isolation, then integrated with OHLC candles and private import.
+
+## Verification
+
+- `pnpm test`: 14 passed, including a real worker test for a custom price level and a missing session, plus fixed-width replay window coverage.
+- Local Chrome verified the synthetic demo at desktop and 360 px and Apple replay controls at 360 px. The private Apple recording captured all 122 imported sessions in order, from January 2 through June 30, 2025, and ended at 122/122. It checked the fixed 32-slot spacing throughout and matched chart markers to the confirmed closes on April 3, May 5 and May 21 at level 205. No market data or recording was committed or published.
 
 ## Dependency Graph
 
@@ -46,4 +51,4 @@ Implemented WebGL baseline → Task 1 (worker and renderer step) → Task 2 (rep
 
 ## Deferred / Follow-Up Work
 
-Autoplay, arbitrary seek, configurable alert rules, hosted delivery, strategy fills, fees and backtesting. Real-stock public media requires a documented display grant for the dataset; the EODHD demo is private-only. Do not silently substitute synthetic data in stock media. Ask before taking the planned recording or publishing.
+Arbitrary seek, rules other than a threshold crossing, hosted delivery, strategy fills, fees and backtesting. Real-stock public media requires a documented display grant for the dataset; the EODHD demo is private-only. Do not silently substitute synthetic data in stock media. Ask before taking the planned recording or publishing.

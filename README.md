@@ -2,7 +2,7 @@
 
 An open-source home for chart experiments you can replay: write an indicator in TypeScript, watch it run one day at a time, and see what changes when you turn its signals into a strategy.
 
-**Status:** the local candle and indicator demo, private JSON import, and manual alert replay run. There is no live market-data connector or backtester. No market data is included.
+**Status:** the local candle and indicator demo, private JSON import, and alert replay run. There is no live market-data connector or backtester. No market data is included.
 
 ## Run the Lab locally
 
@@ -15,7 +15,7 @@ No keys, sibling checkout, external runtime requests or service are required. Th
 
 ## First demo: chart and indicators
 
-The [basic WebGL chart](tasks/basic-webgl-chart/README.md) shows 140 synthetic daily OHLC candles, including weekends. The upper pane shows candle bodies and wicks with EMA 20/50; the lower pane displays RSI (14) on a 0–100 scale with 30 and 70 guides. Hover or tap either pane to inspect the same UTC date; use left/right arrows with the plot focused, or open the observation table. Drag to pan, scroll to zoom, double-click to reset. The fast EMA control offers 10, 20 and 30 without moving the date window.
+The [basic WebGL chart](tasks/X-basic-webgl-chart/README.md) shows 140 synthetic daily OHLC candles, including weekends. The upper pane shows candle bodies and wicks with EMA 20/50; the lower pane displays RSI (14) on a 0–100 scale with 30 and 70 guides. Hover or tap either pane to inspect the same UTC date; use left/right arrows with the plot focused, or open the observation table. Drag to pan, scroll to zoom, double-click to reset. The fast EMA control offers 10, 20 and 30 without moving the date window.
 
 The initial date, April 27, illustrates the difference: EMA 20 is above EMA 50 (124.87 vs 121.36), while RSI has dropped below its midpoint (41.74). These are synthetic observations, not market prices or trading recommendations.
 
@@ -31,9 +31,9 @@ Click **Enter replay**. The chart starts paused after the April 20, 2025 UTC clo
 
 Hover, tap or use the arrow keys to inspect earlier revealed days without advancing. **Reset replay** restores the April 20 prefix and clears the feed. **Exit replay** returns to the full chart with the normal fast EMA setting intact.
 
-The Chartlang worker evaluates the crossing and emits only on the confirmed close. Input prices are synthetic; alerts are simulated entries shown locally, not notifications. There is no autoplay, arbitrary seek, account, webhook, actual order or backtest. The replay uses only the built-in fixture and does not replace a supplied series.
+The Chartlang worker evaluates the crossing and emits only on the confirmed close. Each simulated alert adds a downward marker to the triggering candle and a dated entry to the local feed; no notifications are sent. **Play replay** advances through every remaining bar at the selected speed without skipping sessions; **Pause replay** stops progression. The time axis starts at a fixed session width: unrevealed slots are blank and the chart scrolls once the window fills. The built-in fixture is synthetic. There is no arbitrary seek, account, webhook, actual order or backtest.
 
-**Capture plan only:** In the actual app, start paused on April 21 with the empty feed, step to April 22, hold on the dated alert, then step to April 23 to show that no second alert appears. Keep both the simulated-data and simulated-alert labels visible. Ask before recording or publishing. A real-stock asset requires separate public display rights; EODHD data and screenshots from the private demo are not for public use.
+**Synthetic capture sequence:** Keep the official Chartlang logo in the top-left header in frame. Start paused on April 21 with the empty feed, step to April 22, then step to April 23 to show that no second alert appears. Keep both the simulated-data and simulated-alert labels visible. A real-stock asset requires separate public display rights; EODHD data and screenshots from the private demo are not for public use.
 
 ## Chartlang provenance
 
@@ -52,7 +52,9 @@ Specs live under [`tasks/`](tasks/README.md); repository-root skills provide `/w
 
 ## Import daily candles privately
 
-Download a bounded JSON sample for [AAPL.US using the documented free EODHD demo](https://eodhd.com/api/eod/AAPL.US?api_token=demo&fmt=json&from=2025-01-02&to=2025-06-30). In the Lab, choose **Open local OHLC JSON**. The browser reads up to 2,000 ascending, unique `date`/`day` rows with numeric `open`, `high`, `low`, and `close` plus optional `volume`. It uses those exact OHLC fields, ignores `adjusted_close`, and never inserts missing trading days. Files stay in memory in the local browser; the app makes no market-data request. **Reset demo** restores the synthetic candles and makes replay available again.
+Download a bounded JSON sample for [AAPL.US using the documented free EODHD demo](https://eodhd.com/api/eod/AAPL.US?api_token=demo&fmt=json&from=2025-01-02&to=2025-06-30). In the Lab, choose **Open local OHLC JSON**. The browser reads up to 2,000 ascending, unique `date`/`day` rows with numeric `open`, `high`, `low`, and `close` plus optional `volume`. It uses those exact OHLC fields, ignores `adjusted_close`, and never inserts missing trading days. Files stay in memory in the local browser; the app makes no market-data request. **Reset demo** restores the synthetic candles.
+
+For a private Apple replay, import the sample, enter `AAPL`, choose **Start after** `2025-01-02`, and set **Cross below** to `205`. Click **Replay imported candles**, select a speed and click **Play replay**. The first close is already loaded; playback reveals all 121 remaining trading sessions in order (122 total). With this level, the first alert is April 3, 2025: Apple closed at 203.19 after closing at 223.89 on April 2. Playback continues through June 30. The same setup works with other imported files; starting at a later session preloads only the earlier prefix. Indicators can still be warming up when you start at the first bar.
 
 ## Daily data and publication rights
 

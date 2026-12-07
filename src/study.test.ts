@@ -6,7 +6,7 @@ import { compile } from "@invinite-org/chartlang-compiler";
 import { createWorkerBoot, createWorkerHost } from "@invinite-org/chartlang-host-worker";
 import { normalizeDailyCandles, SYNTHETIC_DAILY_CANDLES } from "./daily-ohlc.ts";
 import type { CandleEvent } from "@invinite-org/chartlang-adapter-kit";
-import { createReplay, type ReplaySnapshot } from "./replay.ts";
+import { createReplay, replayTimeWindow, type ReplaySnapshot } from "./replay.ts";
 import { historyFrom, readStudy, STUDY_TITLES, type FastLength } from "./study.ts";
 import { WEBGL_CAPABILITIES } from "./vendor/webgl/capabilities.ts";
 
@@ -18,7 +18,7 @@ async function compileStudy() {
 }
 
 // Real host and worker protocol, over a loopback message port rather than a GPU/browser.
-function loopbackHost(resolveInputs: () => { fastLength: FastLength }) {
+function loopbackHost(resolveInputs: () => { fastLength: FastLength; replayLevel?: number; showReplayLevel?: boolean }) {
   const { port1, port2 } = new MessageChannel();
   createWorkerBoot({
     addEventListener: (_, listener) => port2.addEventListener("message", listener),
@@ -159,6 +159,45 @@ test("reset replaces the run even if a validated step settles late; failures sto
     release.resolve();
     old.dispose();
     fresh.dispose();
+  }
+});
+
+test("imported replay uses the configured close level and skips absent sessions", async () => {
+  const compiled = await compileStudy();
+  const rows = demo.slice(0, seed + 5).filter(({ day }) => day !== "2025-04-23").map(({ day, open, high, low, close, volume }) => ({
+    day, open: open + 82, high: high + 82, low: low + 82, close: close + 82, volume,
+  }));
+  const level = 210.25;
+  const host = loopbackHost(() => ({ fastLength: 20, replayLevel: level, showReplayLevel: true }));
+  try {
+    await host.load(compiled);
+    const replay = createReplay(rows, new AbortController().signal, async (event, validate) => {
+      await host.push(event);
+      const emissions = await host.drain();
+      if (event.kind === "history") {
+        assert.ok(emissions.plots.some((p) => p.title === "Replay price level" && p.value === level && p.pane === "overlay"));
+      }
+      validate(emissions);
+    }, { startDay: "2025-04-21", level, source: "import" });
+    const warm = await replay.start();
+    assert.equal(warm?.rows.at(-1)?.day, "2025-04-21");
+    assert.deepEqual(warm?.alerts, []);
+    const crossed = await replay.step();
+    assert.equal(crossed?.rows.at(-1)?.day, "2025-04-22");
+    assert.deepEqual(crossed?.alerts.map(({ day, bar, message }) => [day, bar, message]),
+      [["2025-04-22", seed + 2, "Daily close crossed below 210.25"]]);
+    const next = await replay.step();
+    assert.equal(next?.rows.at(-1)?.day, "2025-04-24");
+    assert.deepEqual(next?.alerts, crossed?.alerts);
+  } finally { host.dispose(); }
+});
+
+test("replay fills and then scrolls a fixed-width window without stretching the first bar", () => {
+  for (const count of [1, 2, 31, 32]) assert.deepEqual(replayTimeWindow(count, 32), { xMin: -0.5, xMax: 31.5 });
+  for (const count of [33, 64, 122]) {
+    const { xMin, xMax } = replayTimeWindow(count, 32);
+    assert.equal(xMax - xMin, 32);
+    assert.equal(xMax, count - 0.5);
   }
 });
 

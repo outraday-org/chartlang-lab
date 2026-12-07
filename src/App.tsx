@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MAX_IMPORT_BYTES, normalizeDailyCandles, SYNTHETIC_DAILY_CANDLES, type DailyCandle } from "./daily-ohlc";
 import { mountChart } from "./mount-chart";
-import type { ReplaySnapshot } from "./replay";
+import { DEMO_REPLAY, type ReplayConfig, type ReplaySnapshot } from "./replay";
 import { DEFAULT_FAST_LENGTH, FAST_LENGTHS, STUDY_TITLES, type FastLength, type StudyReadings } from "./study";
 import type { AxisRenderInfo } from "./vendor/webgl/axes";
 
@@ -19,7 +19,7 @@ function seriesResult(input: unknown) {
 export function App({ input = SYNTHETIC_DAILY_CANDLES }: { input?: unknown }) {
   const { rows, error } = useMemo(() => seriesResult(input), [input]);
   const [pickedLength, setPickedLength] = useState<FastLength>(DEFAULT_FAST_LENGTH);
-  const [replayOpen, setReplayOpen] = useState(false);
+  const [replayConfig, setReplayConfig] = useState<ReplayConfig>();
   const [imported, setImported] = useState<{ id: number; rows: DailyCandle[] }>();
   const [importError, setImportError] = useState<string>();
   const request = useRef(0);
@@ -40,48 +40,78 @@ export function App({ input = SYNTHETIC_DAILY_CANDLES }: { input?: unknown }) {
   }
 
   const isDemo = !imported && input === SYNTHETIC_DAILY_CANDLES;
-  useEffect(() => { if (!isDemo) setReplayOpen(false); }, [isDemo]);
-  const replay = isDemo && replayOpen;
-  const sourceControls = !replay && <div className="source-controls">
-    <label className="source-import">Open local OHLC JSON<input type="file" accept=".json,application/json" onChange={(event) => {
-      const file = event.currentTarget.files?.[0];
-      event.currentTarget.value = "";
-      if (file) void importFile(file);
-    }} /></label>
-    {imported && <button type="button" onClick={() => {
-      ++request.current;
-      setImported(undefined);
-      setImportError(undefined);
-    }}>Reset demo</button>}
-    {importError && <p role="alert">{importError}</p>}
-  </div>;
+  useEffect(() => {
+    if (!isDemo && !imported) setReplayConfig(undefined);
+  }, [isDemo, imported]);
+  const activeReplay = replayConfig?.source === (isDemo ? "demo" : imported ? "import" : undefined) ? replayConfig : undefined;
+  function enterReplay(config: ReplayConfig) {
+    ++request.current; // A pending file read must not interrupt replay.
+    setReplayConfig(config);
+  }
+  const sourceControls = !activeReplay && <>
+    <div className="source-controls">
+      <label className="source-import">Open local OHLC JSON<input type="file" accept=".json,application/json" onChange={(event) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (file) void importFile(file);
+      }} /></label>
+      {imported && <button type="button" onClick={() => {
+        ++request.current;
+        setImported(undefined);
+        setImportError(undefined);
+      }}>Reset demo</button>}
+      {importError && <p role="alert">{importError}</p>}
+    </div>
+    {imported && <ImportedReplaySetup key={imported.id} rows={imported.rows} onStart={enterReplay} />}
+  </>;
 
-  return <ChartView key={imported ? `import-${imported.id}` : replay ? "replay" : isDemo ? "demo" : "custom"}
+  const sourceKey = imported ? `import-${imported.id}` : isDemo ? "demo" : "custom";
+  return <ChartView key={`${sourceKey}-${activeReplay ? "replay" : "inspect"}`}
     sourceRows={imported?.rows ?? rows} dataError={imported ? null : error} sourceControls={sourceControls}
-    replay={replay} isDemo={isDemo} imported={Boolean(imported)} pickedLength={pickedLength} setPickedLength={setPickedLength}
-    setReplayOpen={(open) => {
-      if (open) ++request.current; // A pending file read must not interrupt replay.
-      setReplayOpen(open);
-    }} />;
+    replay={activeReplay} isDemo={isDemo} imported={Boolean(imported)} pickedLength={pickedLength} setPickedLength={setPickedLength}
+    enterDemoReplay={() => enterReplay(DEMO_REPLAY)} exitReplay={() => setReplayConfig(undefined)} />;
+}
+
+function ImportedReplaySetup({ rows, onStart }: { rows: readonly DailyCandle[]; onStart: (config: ReplayConfig) => void }) {
+  const [level, setLevel] = useState("");
+  const eligible = rows.slice(0, -1);
+  if (!eligible.length) return <p className="fixture-note">Replay needs at least two sessions.</p>;
+
+  return <form className="source-controls replay-setup" aria-label="Replay imported candles" onSubmit={(event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const startDay = String(form.get("startDay"));
+    const symbol = String(form.get("symbol")).trim().toUpperCase();
+    if (!Number.isFinite(Number(level)) || Number(level) <= 0 || !eligible.some(({ day }) => day === startDay)) return;
+    onStart({ source: "import", startDay, level: Number(level), symbol });
+  }}>
+    <label>Symbol (optional)<input type="text" name="symbol" maxLength={24} placeholder="AAPL" /></label>
+    <label>Start after<select name="startDay">{eligible.map(({ day }) => <option key={day}>{day}</option>)}</select></label>
+    <label>Cross below<input type="number" name="level" step="any" min="0" required value={level} onChange={(event) => setLevel(event.currentTarget.value)} /></label>
+    <button className="replay-button" type="submit" disabled={!Number.isFinite(Number(level)) || Number(level) <= 0}>Replay imported candles</button>
+  </form>;
 }
 
 type ChartViewProps = {
   sourceRows: readonly DailyCandle[];
   dataError: string | null;
   sourceControls: ReactNode;
-  replay: boolean;
+  replay?: ReplayConfig;
   isDemo: boolean;
   imported: boolean;
   pickedLength: FastLength;
   setPickedLength: (length: FastLength) => void;
-  setReplayOpen: (open: boolean) => void;
+  enterDemoReplay: () => void;
+  exitReplay: () => void;
 };
 
-function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, imported, pickedLength, setPickedLength, setReplayOpen }: ChartViewProps) {
+function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, imported, pickedLength, setPickedLength, enterDemoReplay, exitReplay }: ChartViewProps) {
   const box = useRef<HTMLDivElement>(null);
   const mount = useRef<ReturnType<typeof mountChart> | null>(null);
   const stepping = useRef<typeof mount.current>(null);
   const [pending, setPending] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(6);
   const [snapshot, setSnapshot] = useState<ReplaySnapshot>();
   const [normalStudy, setStudy] = useState<{ readings: StudyReadings; length: FastLength }>();
   const [selected, setSelected] = useState(imported ? sourceRows.length - 1 : 116);
@@ -98,6 +128,7 @@ function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, impo
       },
       onSelect: setSelected,
       onStudy: (length, readings) => setStudy({ length, readings }),
+      replayConfig: replay,
       onReplay: replay ? (next) => {
         setSnapshot(next);
         setSelected(next.rows.length - 1);
@@ -113,6 +144,7 @@ function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, impo
     mount.current?.dispose();
     mount.current = null;
     stepping.current = null;
+    setPlaying(false);
     setPending(false);
     setSnapshot(undefined);
     setError(undefined);
@@ -121,7 +153,7 @@ function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, impo
     setAttempt((previous) => previous + 1);
   }
 
-  async function step() {
+  const step = useCallback(async () => {
     const chart = mount.current;
     if (!chart || stepping.current || !snapshot || snapshot.ended || error) return;
     stepping.current = chart;
@@ -133,7 +165,16 @@ function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, impo
         if (mount.current === chart) setPending(false);
       }
     }
-  }
+  }, [snapshot, error]);
+
+  const canStep = Boolean(replay && snapshot && !snapshot.ended && !error && !dataError);
+  const isPlaying = playing && canStep;
+  useEffect(() => {
+    if (!isPlaying || pending) return;
+    // Schedule just one close after the previous snapshot has settled.
+    const timer = window.setTimeout(() => { void step(); }, 1000 / speed);
+    return () => window.clearTimeout(timer);
+  }, [isPlaying, pending, speed, step]);
 
   const rows = replay ? snapshot?.rows ?? [] : sourceRows;
   const study = replay ? snapshot && { readings: snapshot.readings, length: DEFAULT_FAST_LENGTH } : normalStudy;
@@ -149,8 +190,9 @@ function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, impo
   const committedDay = snapshot?.rows.at(-1)?.day;
   const replayStatus = error || dataError ? "Replay stopped. Reset to try again."
     : !ready || !committedDay ? "Preparing replay…"
+    : snapshot?.ended ? (imported ? "End of imported series." : "End of demo series.")
+    : isPlaying ? "Playing confirmed closes…"
     : pending ? "Confirming the next close…"
-    : snapshot?.ended ? "End of demo series."
     : `Paused after the ${dateLabel(committedDay)} close.`;
   const cursorX = frame && frame.price.cssRect.x + frame.price.cssRect.width * (index - frame.price.window.xMin) /
     (frame.price.window.xMax - frame.price.window.xMin);
@@ -166,13 +208,14 @@ function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, impo
   return (
     <main className="lab">
       <header className="masthead">
-        <div className="identity"><span className="emblem" aria-hidden="true"><i /><i /><i /></span><span>Chartlang <b>Lab</b></span></div>
-        <div className="mast-meta"><span className="study-id">{replay ? "STUDY 02" : "STUDY 01"}</span><span className="simulated">{imported ? "Private local data" : isDemo ? "Simulated data" : "Supplied data"}</span></div>
+        <div className="identity">
+          <img src={`${import.meta.env.BASE_URL}chartlang-logo.png`} width={480} height={86} alt="Chartlang" />
+        </div>
+        <div className="mast-meta"><span className="study-id">{replay ? "LAB 02" : "LAB 01"}</span><span className="simulated">{imported ? "Private local data" : isDemo ? "Simulated data" : "Supplied data"}</span></div>
       </header>
       <section className="intro" aria-labelledby="study-title">
         <div>
-          <p className="kicker">{replay ? "INDICATOR STUDY / 02" : "INDICATOR STUDY / 01"}</p>
-          <h1 id="study-title">{replay ? "Alert replay" : "Trend & momentum"}</h1>
+          <h1 id="study-title">{replay ? (replay.symbol ? `${replay.symbol} alert replay` : "Alert replay") : "Trend & momentum"}</h1>
           <p className="dek">{replay ? "Watch the rule evaluate one daily close at a time." : "The same day can tell two stories."}</p>
         </div>
         {!replay && <div className="inspection-controls">
@@ -182,27 +225,33 @@ function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, impo
               <label key={length}><input type="radio" name="fast-length" value={length} checked={pickedLength === length} onChange={() => setPickedLength(length)} /><span>{length}</span></label>
             ))}
           </fieldset>
-          {isDemo && <button className="replay-button" type="button" onClick={() => setReplayOpen(true)}>Enter replay</button>}
+          {isDemo && <button className="replay-button" type="button" onClick={enterDemoReplay}>Enter replay</button>}
         </div>}
       </section>
       {sourceControls}
-      {!isDemo && <p className="fixture-note">Replay is only available for the built-in simulated series.</p>}
       {replay && <section className="replay-panel" aria-labelledby="replay-title">
         <div className="replay-transport">
           <div>
-            <h2 id="replay-title">Close crosses below 128</h2>
-            <p className="replay-status" role="status">{replayStatus}</p>
+            <h2 id="replay-title">Close crosses below {replay.level}</h2>
+            <div className="replay-position">
+              <p className="replay-status" role="status">{replayStatus}</p>
+              {snapshot && <span>{snapshot.rows.length} / {sourceRows.length} bars</span>}
+            </div>
           </div>
           <div className="replay-actions">
-            <button className="replay-button primary" type="button" disabled={!ready || pending || snapshot?.ended} onClick={step}>Step one day</button>
+            <label className="replay-speed">Speed<select value={speed} onChange={(event) => setSpeed(Number(event.currentTarget.value))}>
+              {[2, 6, 12].map((rate) => <option key={rate} value={rate}>{rate} bars/s</option>)}
+            </select></label>
+            <button className="replay-button primary" type="button" disabled={!ready || !canStep || (!isPlaying && pending)} onClick={() => setPlaying(!isPlaying)}>{isPlaying ? "Pause replay" : "Play replay"}</button>
+            <button className="replay-button" type="button" disabled={!ready || !canStep || pending || isPlaying} onClick={step}>{imported ? "Step one session" : "Step one day"}</button>
             <button className="replay-button" type="button" onClick={restart}>Reset replay</button>
-            <button className="replay-button" type="button" onClick={() => setReplayOpen(false)}>Exit replay</button>
+            <button className="replay-button" type="button" onClick={exitReplay}>Exit replay</button>
           </div>
         </div>
         <div className="replay-ledger">
-          <div><h3 id="alert-feed-title">Simulated alerts</h3><p>Local only. No notifications sent.</p></div>
+          <div><h3 id="alert-feed-title"><span className="signal-key" aria-hidden="true">▼</span>Simulated alerts</h3><p>Markers show confirmed closes. No notifications sent.</p></div>
           <div role="log" aria-labelledby="alert-feed-title">
-            {snapshot?.alerts.length ? <ol>{snapshot.alerts.map((alert) => <li key={alert.key}>
+            {snapshot?.alerts.length ? <ol>{snapshot.alerts.toReversed().map((alert) => <li key={alert.key}>
               <time dateTime={alert.day}>{dateLabel(alert.day)}, {alert.day.slice(0, 4)} UTC</time><span>{alert.message}</span>
             </li>)}</ol> : <p>{ready ? "No alerts yet." : "No alert entries."}</p>}
           </div>
@@ -228,6 +277,15 @@ function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, impo
               <div className="pane-label" style={{ top: rsiRect.y + rsiRect.height - 19 }}>RSI 14 <span>· 0–100</span></div>
               {[70, 30].map((level) => <span className="guide-label" key={level} style={{ top: rsiRect.y + (1 - level / 100) * rsiRect.height, left: rsiRect.width + 7 }}>{level}</span>)}
               <div className="cursor" style={{ left: cursorX, height: rsiRect.y + rsiRect.height }} />
+              {snapshot?.alerts.map((alert) => {
+                const { cssRect, window } = frame.price;
+                const high = rows[alert.bar]?.high;
+                if (high == null || alert.bar < window.xMin || alert.bar > window.xMax) return null;
+                const left = cssRect.x + (alert.bar - window.xMin) / (window.xMax - window.xMin) * cssRect.width;
+                const offset = (window.yMax - high) / (window.yMax - window.yMin) * cssRect.height;
+                const top = cssRect.y + Math.max(17, offset - 22);
+                return <span key={alert.key} className="replay-signal" data-signal-day={alert.day} style={{ left, top }}>▼</span>;
+              })}
               {STUDY_TITLES.map((title, slot) => {
                 const value = lastValue(title);
                 const { cssRect, window } = title === "RSI 14" ? frame.rsi : frame.price;

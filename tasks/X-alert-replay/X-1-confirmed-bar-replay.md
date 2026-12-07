@@ -8,7 +8,7 @@ One committed replay step consists of one daily close consumed by the real Chart
 
 ## Prerequisites
 
-[Implemented WebGL baseline](../basic-webgl-chart/README.md). Read the [program scope and branch note](README.md) first.
+[Implemented WebGL baseline](../X-basic-webgl-chart/README.md). Read the [program scope and branch note](README.md) first.
 
 ## Current Behavior
 
