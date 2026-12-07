@@ -73,7 +73,7 @@ export const WEBGL_CAPABILITIES: Capabilities = Object.freeze({
     plots: new Set(WEBGL_PLOT_KINDS),
     drawings: WEBGL_DRAWING_KINDS,
     alerts: capabilities.alerts("log", "toast"),
-    inputs: new Set<InputKind>(["int"]),
+    inputs: new Set<InputKind>(["int", "float", "bool"]),
     maxLookback: 1000,
     maxTickHz: 30,
     ...capabilities.intervals(WEBGL_INTERVALS),

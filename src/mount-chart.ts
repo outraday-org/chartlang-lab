@@ -2,11 +2,12 @@
 // Mount and worker asset conventions adapted from the upstream React starter.
 import { createWorkerHost, type HostCompiledScript } from "@invinite-org/chartlang-host-worker";
 import StudyWorker from "@invinite-org/chartlang-host-worker/worker-boot?worker";
-import type { DailyClose } from "./candle-fixture";
+import type { DailyCandle } from "./daily-ohlc";
+import { createReplay, DEMO_REPLAY, replayTimeWindow, type ReplayConfig, type ReplaySnapshot } from "./replay";
 import { DEFAULT_FAST_LENGTH, historyFrom, readStudy, type FastLength, type StudyReadings } from "./study";
 import type { AxisRenderInfo } from "./vendor/webgl/axes";
 import { WEBGL_CAPABILITIES } from "./vendor/webgl/capabilities";
-import { createWebglAdapter, runWebglLoop, type WebglAdapterHandle } from "./vendor/webgl/createWebglAdapter";
+import { createWebglAdapter, runWebglEvent, runWebglLoop, type WebglAdapterHandle } from "./vendor/webgl/createWebglAdapter";
 import { DEFAULT_PALETTE } from "./vendor/webgl/layer-descriptor";
 import { CONTEXT_OPTIONS, WebGl2UnsupportedError } from "./vendor/webgl/webgl/gl-context";
 
@@ -23,10 +24,12 @@ type MountOptions = {
   onAxes: (info: AxisRenderInfo) => void;
   onSelect: (index: number) => void;
   onStudy: (length: FastLength, readings: StudyReadings) => void;
+  onReplay?: (snapshot: ReplaySnapshot) => void;
+  replayConfig?: ReplayConfig;
   onError: (message: string) => void;
 };
 
-export function mountChart(container: HTMLElement, rows: readonly DailyClose[], opts: MountOptions) {
+export function mountChart(container: HTMLElement, rows: readonly DailyCandle[], opts: MountOptions) {
   const canvas = document.createElement("canvas");
   canvas.className = "chart-gl";
   canvas.setAttribute("aria-hidden", "true");
@@ -45,6 +48,21 @@ export function mountChart(container: HTMLElement, rows: readonly DailyClose[], 
   let bundle: HostCompiledScript | undefined;
   let axis: AxisRenderInfo | undefined;
   let bottom = 0;
+  let replay: ReturnType<typeof createReplay> | undefined;
+  let replayCount = 0;
+  let stagedAxes: AxisRenderInfo[] | undefined;
+
+  async function publishReplay(advance: () => Promise<ReplaySnapshot | undefined>) {
+    try {
+      const snapshot = await advance();
+      if (!snapshot || signal.aborted) return;
+      replayCount = snapshot.rows.length;
+      const axes = stagedAxes;
+      stagedAxes = undefined;
+      for (const info of axes ?? []) opts.onAxes(info);
+      opts.onReplay?.(snapshot);
+    } catch (error) { fail(error); }
+  }
 
   function dispose() {
     if (signal.aborted) return;
@@ -90,13 +108,14 @@ export function mountChart(container: HTMLElement, rows: readonly DailyClose[], 
     if (x < 0 || x > rect.width || y < rect.y || y > bottom) return;
     const { xMin, xMax } = axis.window;
     const first = Math.max(0, Math.ceil(xMin));
-    const last = Math.min(rows.length - 1, Math.floor(xMax));
+    const last = Math.min((opts.onReplay ? replayCount : rows.length) - 1, Math.floor(xMax));
     if (last < first) return;
     const candidate = Math.round(xMin + (x / rect.width) * (xMax - xMin));
+    if (opts.onReplay && candidate >= replayCount) return;
     opts.onSelect(Math.min(last, Math.max(first, candidate)));
   }
 
-  const event = historyFrom(rows);
+  const event = opts.onReplay ? undefined : historyFrom(rows);
   async function applyPending() {
     if (running || !bundle || !adapter || signal.aborted) return;
     running = true;
@@ -120,6 +139,10 @@ export function mountChart(container: HTMLElement, rows: readonly DailyClose[], 
     finally { running = false; }
   }
 
+  const replayConfig = opts.replayConfig ?? DEMO_REPLAY;
+  const recovery = opts.onReplay ? "Reset replay" : "Retry chart";
+  const contextLost = () => new Error(`The WebGL2 context was lost. ${recovery} to open a new context.`);
+
   let gl: WebGL2RenderingContext | null = null;
   try {
     gl = canvas.getContext("webgl2", CONTEXT_OPTIONS);
@@ -127,42 +150,67 @@ export function mountChart(container: HTMLElement, rows: readonly DailyClose[], 
     host = createWorkerHost({
       workerLike: new StudyWorker(),
       capabilities: WEBGL_CAPABILITIES,
-      resolveInputs: () => ({ fastLength: activeLength }),
+      resolveInputs: () => ({ fastLength: activeLength, replayLevel: replayConfig.level, showReplayLevel: Boolean(opts.onReplay) }),
       onWorkerError: (message) => fail(new Error(`Chartlang worker: ${message}`)),
     });
     adapter = createWebglAdapter({
       canvas,
       host,
-      candleSource: { async *[Symbol.asyncIterator]() { yield event; } },
+      candleSource: { async *[Symbol.asyncIterator]() { if (event) yield event; } },
+      // The App paints markers from the same committed snapshot as the feed.
+      alertBadgeFilter: () => false,
       devicePixelRatio: window.devicePixelRatio || 1,
       initialVisibleBars: 120,
+      replayXWindow: opts.onReplay ? (count) => replayTimeWindow(count, replayConfig.source === "import" ? 32 : 120) : undefined,
       palette: { ...DEFAULT_PALETTE, gridLine: "#26343b", candleWick: "#99a9b0" },
-      closeOnly: true,
       requireWebgl2: true,
       fixedYRanges: { rsi: [0, 100] },
       onRenderError: fail,
       onAxes(info) {
         if (info.paneKey === "overlay") axis = info;
         if (info.paneKey === "rsi") bottom = info.cssRect.y + info.cssRect.height;
-        opts.onAxes(info);
+        if (stagedAxes) stagedAxes.push(info);
+        else opts.onAxes(info);
       },
     });
-    canvas.addEventListener("webglcontextlost", () => fail(new Error("The WebGL2 context was lost. Retry chart to open a new context.")), { signal });
+    canvas.addEventListener("webglcontextlost", () => fail(contextLost()), { signal });
     canvas.addEventListener("pointermove", selectAt, { signal });
     canvas.addEventListener("pointerdown", selectAt, { signal });
     observer = new ResizeObserver(resize);
     observer.observe(container);
     watchDpr();
-    void loadStudy(signal).then((compiled) => {
-      bundle = compiled;
-      return applyPending();
+    const replayAdapter = adapter;
+    if (opts.onReplay) {
+      replay = createReplay(rows, signal, async (candle, validate) => {
+        await runWebglEvent(replayAdapter, candle, {
+          signal,
+          prepareReplay(emissions) {
+            validate(emissions);
+            stagedAxes = [];
+          },
+        });
+        if (!signal.aborted && gl?.isContextLost()) throw contextLost();
+      }, replayConfig);
+    }
+    void loadStudy(signal).then(async (compiled) => {
+      if (signal.aborted) return;
+      if (replay) {
+        await replayAdapter.host.load(compiled);
+        await publishReplay(replay.start);
+      } else {
+        bundle = compiled;
+        await applyPending();
+      }
     }).catch(fail);
   } catch (error) { fail(error); }
 
   return {
     dispose,
+    async stepReplay() {
+      if (replay) await publishReplay(replay.step);
+    },
     setFastLength(length: FastLength) {
-      if (length === desiredLength) return;
+      if (opts.onReplay || length === desiredLength) return;
       desiredLength = length;
       revision += 1;
       void applyPending();

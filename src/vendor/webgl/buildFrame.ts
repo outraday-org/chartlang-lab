@@ -64,12 +64,14 @@ function barX(barIndex: number, xShift?: number): number {
     return barIndex + (xShift ?? 0);
 }
 
-function barTimeFormatter(bars: ReadonlyArray<Bar>): (time: number, span: number) => string {
+function barTimeFormatter(bars: ReadonlyArray<Bar>, replay: boolean): (time: number, span: number) => string {
     const last = bars.length - 1;
     const spanMs = last > 0 ? bars[last].time - bars[0].time : 0;
     return (time) => {
-        const index = Math.min(last, Math.max(0, Math.round(time)));
-        return formatTime(bars[index]?.time ?? time, spanMs);
+        const slot = Math.round(time);
+        if (replay && (slot < 0 || slot > last)) return "";
+        const index = Math.min(last, Math.max(0, slot));
+        return formatTime(bars[index]?.time ?? time, replay ? Math.max(spanMs, 3 * 86_400_000) : spanMs);
     };
 }
 
@@ -525,7 +527,11 @@ function buildPaneLayers(
 export function buildFrame(
     state: AdapterState,
     layoutRects: ReadonlyArray<PaneLayoutRect>,
-    opts: { closeOnly?: boolean; fixedYRanges?: Readonly<Record<string, readonly [number, number]>> } = {},
+    opts: {
+        closeOnly?: boolean;
+        fixedYRanges?: Readonly<Record<string, readonly [number, number]>>;
+        replayXWindow?: (barCount: number) => XWindow;
+    } = {},
 ): PaneRenderState[] {
     const { bars } = state;
     const spacing = 1;
@@ -555,7 +561,12 @@ export function buildFrame(
         const n = state.initialVisibleBars;
         const autoFollowXMin =
             n !== undefined && n > 0 && bars.length > n ? bars.length - n : undefined;
-        const win = state.view.resolveXWindow(dataXMin, dataXMax, autoFollowXMin);
+        const replayWindow = opts.replayXWindow?.(bars.length);
+        const win = state.view.resolveXWindow(
+            replayWindow ? -0.5 : dataXMin,
+            replayWindow?.xMax ?? dataXMax,
+            replayWindow?.xMin ?? autoFollowXMin,
+        );
         const fixed = opts.fixedYRanges?.[paneKey];
         let { yMin, yMax } = fixed === undefined
             ? computeYRange(state, paneKey, win, opts.closeOnly ?? false)
@@ -604,7 +615,7 @@ export function buildFrame(
             paneKey,
             window: paneWindow,
             cssRect,
-            timeFormatter: barTimeFormatter(bars),
+            timeFormatter: barTimeFormatter(bars, Boolean(replayWindow)),
             ...(fixed === undefined ? {} : { priceTicks: [yMin, (yMin + yMax) / 2, yMax] }),
             layers,
         });

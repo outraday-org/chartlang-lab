@@ -6,9 +6,19 @@ export default defineIndicator({
     name: "Trend and Momentum",
     apiVersion: 1,
     overlay: true,
-    inputs: { fastLength: input.int(20, { min: 10, max: 30, title: "Fast EMA length" }) },
-    compute({ bar, inputs, ta, plot, hline }) {
-        plot(bar.close, { title: "Close", color: "#edf1ee", lineWidth: 2 });
+    inputs: {
+        fastLength: input.int(20, { min: 10, max: 30, title: "Fast EMA length" }),
+        replayLevel: input.float(128, { title: "Replay price level" }),
+        showReplayLevel: input.bool(false, { title: "Show replay price level" }),
+    },
+    compute({ bar, barstate, inputs, ta, plot, hline, alert }) {
+        const crossedBelow = ta.crossunder(bar.close, inputs.replayLevel).current;
+        if (barstate.isconfirmed && crossedBelow) {
+            alert("Daily close crossed below " + inputs.replayLevel, { severity: "warning" });
+        }
+        if (inputs.showReplayLevel) {
+            hline(inputs.replayLevel, { color: "#88969e", lineStyle: "dashed", title: "Replay price level" });
+        }
         plot(ta.ema(bar.close, inputs.fastLength), { title: "Fast EMA", color: "#e76624", lineWidth: 2 });
         plot(ta.ema(bar.close, 50), { title: "EMA 50", color: "#00a888", lineWidth: 2, lineStyle: "dashed" });
         plot(ta.rsi(bar.close, 14), { title: "RSI 14", color: "#9887ef", lineWidth: 2, pane: "rsi" });
