@@ -163,6 +163,119 @@ h1 { font-family: var(--sans); letter-spacing: -.045em; font-weight: 740; font-s
   .replay-transport, .replay-ledger { flex-direction: column; align-items: flex-start; gap: 7px; padding: 8px; }
   .replay-button { min-height: 40px; }
 }
+/* Scanner: the ranked ledger gives way to one chart and one reveal strip. */
+.lab-nav {
+  font: 650 13px/1 var(--sans);
+  min-height: 36px;
+  padding: 8px 11px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lab-nav:hover { border-color: var(--accent); }
+.scanner-heading { margin-block: 20px 14px; }
+.scanner :is(h1, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.scanner-controls { margin-bottom: 16px; }
+.scanner-controls :is(button, .source-import) { min-height: 38px; padding: 9px 11px; }
+.scan-ledger { border-block: 1px solid var(--edge); }
+.scan-run-head, .scan-coverage { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 16px; padding: 12px 0; }
+.scan-run-head h2, .case-release h2, .case-stats h2 { font-size: 17px; font-weight: 680; }
+.scan-run-head p, .case-context, .scanner-note, .case-release p, .case-stats p, .scan-case-unavailable { color: var(--muted); }
+.scan-filter { display: grid; gap: 4px; max-width: 100%; color: var(--muted); }
+.scan-filter select { max-width: 100%; min-height: 36px; border: 1px solid var(--edge); border-radius: 4px; padding: 5px 8px; background: var(--panel); color: var(--ink); font: inherit; }
+.scan-coverage { align-items: baseline; justify-content: start; border-block: 1px solid var(--edge); color: var(--muted); padding-block: 8px; }
+.scan-coverage strong, .scan-symbol strong { color: var(--ink); }
+.scan-list { margin: 0; padding: 0; list-style: none; }
+.scan-list li { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(10rem, 2fr) minmax(6rem, 1fr) minmax(6.5rem, auto);
+  align-items: center; gap: 7px 12px; min-height: 56px; padding: 8px 0; }
+.scan-list li + li { border-top: 1px solid var(--edge); }
+.scan-symbol { display: flex; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
+.scan-symbol span, .scan-rule small, .scan-outcome { color: var(--muted); }
+.scan-symbol span { font-variant-numeric: tabular-nums; min-width: 2ch; }
+.scan-outcome[data-status="hit"] { color: var(--signal); font-weight: 700; }
+.scan-empty { padding-block: 12px; }
+.scanner-note { margin-top: 12px; }
+.case-context { margin-bottom: 12px; max-width: 77ch; overflow-wrap: anywhere; }
+.case-range { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.case-range :is(span, time) { white-space: nowrap; }
+.case-media .case-range { flex: 0 0 min(41%, 24ch); }
+.case-plot { height: clamp(280px, 49svh, 620px); }
+.case-readout { display: flex; flex-wrap: wrap; gap: 5px 16px; align-items: baseline; padding: 9px 12px; border-top: 1px solid var(--edge); background: var(--page); }
+.case-readout span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.case-readout span::first-letter { text-transform: uppercase; }
+.case-readout b { color: var(--ink); }
+.case-readout i { display: inline-block; vertical-align: middle; width: 15px; border-top: 2px solid; margin-right: 5px; }
+.case-readout .rule-key { border-top-style: dashed; }
+.case-release { border-left: 3px solid var(--signal); padding: 7px 12px; margin-block: 12px 16px; }
+.case-release h2 { margin-bottom: 4px; }
+.case-release .case-evidence { color: var(--ink); font-variant-numeric: tabular-nums; }
+.case-stats { border-top: 1px solid var(--edge); padding-block: 10px; }
+.case-stats dl { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.case-stats dt { color: var(--muted); font-size: 12px; }
+.case-stats dd { margin: 0; color: var(--ink); font-size: 18px; font-weight: 670; font-variant-numeric: tabular-nums; }
+.case-observations { font-size: 12px; }
+@media (max-width: 620px) {
+  .lab-nav { min-height: 40px; }
+  .scan-list li { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; }
+  .scan-symbol { grid-column: 1; grid-row: 1; }
+  .scan-rule { grid-column: 1; grid-row: 2; }
+  .scan-outcome { grid-column: 2; grid-row: 1; text-align: right; }
+  .scan-list .replay-button, .scan-case-unavailable { grid-column: 2; grid-row: 2; }
+  .case-range { font-size: 11px; }
+  .case-release { padding-inline: 8px; }
+  .case-readout { padding-inline: 8px; font-size: 12px; gap: 5px 11px; }
+  .case-readout strong { flex-basis: 100%; }
+  .case-plot { height: 280px; }
+  .case-stats dd { font-size: 16px; }
+}
+/* Capture keeps the same plot and evidence UI, with type sized for a
+   360px-wide reproduction rather than a shrunk desktop toolbar. */
+.case-media {
+  --media-copy: clamp(13px, 3.65vw, 29px);
+  max-width: none;
+  padding: 0 clamp(14px, 4vw, 32px) 16px;
+  font-size: var(--media-copy);
+}
+.case-media .masthead { min-height: clamp(47px, 13vw, 95px); }
+.case-media .identity { flex-basis: clamp(127px, 31vw, 240px); }
+.case-media .mast-meta { font: 650 var(--media-copy)/1.2 var(--sans); text-transform: none; }
+.case-media .masthead .lab-nav, .case-media .replay-actions { display: none; }
+.case-media .scanner-heading { margin: 10px 0 7px; }
+.case-media h1 { font-size: clamp(36px, 10vw, 76px); outline: none; }
+.case-media .dek, .case-media .case-context, .case-media .media-window, .case-media .replay-status,
+.case-media .chart-head p, .case-media .case-range, .case-media .case-readout { font-size: var(--media-copy); }
+.case-media .dek { margin-top: 4px; }
+.case-media p { overflow-wrap: anywhere; }
+.case-media .case-context { margin: 0; }
+.case-media .media-window { margin: 4px 0 7px; color: var(--muted); }
+.case-media .replay-panel { margin-bottom: 7px; }
+.case-media .replay-transport { padding: 5px 0; }
+.case-media .chart-head { padding: 7px 8px; align-items: start; }
+.case-media .chart-head h2, .case-media .case-release h2, .case-media .case-stats h2, .case-source h2 { font-size: clamp(16px, 4.35vw, 34px); }
+.case-media .case-plot { height: clamp(217px, 58vw, 455px); }
+.case-media .case-readout { gap: 1px 9px; line-height: 1.25; padding: 5px 7px; }
+.case-media .case-readout strong { flex-basis: 100%; }
+.case-media .case-release { padding: 4px 8px; margin: 7px 0; }
+.case-media .case-stats { padding: 6px 0; }
+.case-media .case-stats dl { margin: 4px 0; gap: 3px 12px; }
+.case-media .case-stats dt, .case-media .case-stats dd { font-size: var(--media-copy); }
+.case-source-sheet { border-top: 1px solid var(--edge); padding-top: 8px; }
+.case-source .case-inputs { color: var(--muted); margin: 3px 0 8px; }
+.case-source .case-inputs strong { color: var(--ink); }
+.source-excerpt { background: var(--surface); border: 1px solid var(--edge); margin-bottom: 7px; padding: 5px 5px 7px; }
+.source-excerpt h3 { margin: 0 0 5px; font-size: var(--media-copy); }
+.source-line { display: grid; grid-template-columns: 2.4ch minmax(0, 1fr); gap: 5px;
+  font: clamp(12px, 3.45vw, 28px)/1.28 var(--mono); }
+.source-line span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.source-line code { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (forced-colors: active) {
+  .case-readout i { border-color: CanvasText !important; }
+}
+
 @media (forced-colors: active) {
   .key, .cursor { border-color: CanvasText; }
   .cursor-dot { border-color: CanvasText; }

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MAX_IMPORT_BYTES, normalizeDailyCandles, SYNTHETIC_DAILY_CANDLES, type DailyCandle } from "./daily-ohlc";
 import { mountChart } from "./mount-chart";
+import { ScannerView } from "./ScannerView";
+import { ReplayActions } from "./ReplayActions";
 import { DEMO_REPLAY, type ReplayConfig, type ReplaySnapshot } from "./replay";
 import { DEFAULT_FAST_LENGTH, FAST_LENGTHS, STUDY_TITLES, type FastLength, type StudyReadings } from "./study";
 import type { AxisRenderInfo } from "./vendor/webgl/axes";
@@ -23,6 +25,8 @@ export function App({ input = SYNTHETIC_DAILY_CANDLES }: { input?: unknown }) {
   const [imported, setImported] = useState<{ id: number; rows: DailyCandle[] }>();
   const [importError, setImportError] = useState<string>();
   const request = useRef(0);
+  const [scanner, setScanner] = useState(false);
+  const [restoreNav, setRestoreNav] = useState(false);
 
   async function importFile(file: File) {
     const id = ++request.current;
@@ -66,7 +70,9 @@ export function App({ input = SYNTHETIC_DAILY_CANDLES }: { input?: unknown }) {
   </>;
 
   const sourceKey = imported ? `import-${imported.id}` : isDemo ? "demo" : "custom";
+  if (scanner) return <ScannerView onBack={() => { setRestoreNav(true); setScanner(false); }} />;
   return <ChartView key={`${sourceKey}-${activeReplay ? "replay" : "inspect"}`}
+    openScanner={() => { ++request.current; setReplayConfig(undefined); setScanner(true); }} restoreNav={restoreNav}
     sourceRows={imported?.rows ?? rows} dataError={imported ? null : error} sourceControls={sourceControls}
     replay={activeReplay} isDemo={isDemo} imported={Boolean(imported)} pickedLength={pickedLength} setPickedLength={setPickedLength}
     enterDemoReplay={() => enterReplay(DEMO_REPLAY)} exitReplay={() => setReplayConfig(undefined)} />;
@@ -103,10 +109,14 @@ type ChartViewProps = {
   setPickedLength: (length: FastLength) => void;
   enterDemoReplay: () => void;
   exitReplay: () => void;
+  openScanner: () => void;
+  restoreNav: boolean;
 };
 
-function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, imported, pickedLength, setPickedLength, enterDemoReplay, exitReplay }: ChartViewProps) {
+function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, imported, pickedLength, setPickedLength, enterDemoReplay, exitReplay, openScanner, restoreNav }: ChartViewProps) {
   const box = useRef<HTMLDivElement>(null);
+  const scannerButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (restoreNav) scannerButton.current?.focus(); }, [restoreNav]);
   const mount = useRef<ReturnType<typeof mountChart> | null>(null);
   const stepping = useRef<typeof mount.current>(null);
   const [pending, setPending] = useState(false);
@@ -211,7 +221,8 @@ function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, impo
         <div className="identity">
           <img src={`${import.meta.env.BASE_URL}chartlang-logo.png`} width={480} height={86} alt="Chartlang" />
         </div>
-        <div className="mast-meta"><span className="study-id">{replay ? "LAB 02" : "LAB 01"}</span><span className="simulated">{imported ? "Private local data" : isDemo ? "Simulated data" : "Supplied data"}</span></div>
+        <div className="mast-meta"><span className="study-id">{replay ? "LAB 02" : "LAB 01"}</span><span className="simulated">{imported ? "Private local data" : isDemo ? "Simulated data" : "Supplied data"}</span>
+          <button type="button" className="lab-nav" ref={scannerButton} onClick={openScanner}>Scanner</button></div>
       </header>
       <section className="intro" aria-labelledby="study-title">
         <div>
@@ -238,15 +249,9 @@ function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, impo
               {snapshot && <span>{snapshot.rows.length} / {sourceRows.length} bars</span>}
             </div>
           </div>
-          <div className="replay-actions">
-            <label className="replay-speed">Speed<select value={speed} onChange={(event) => setSpeed(Number(event.currentTarget.value))}>
-              {[2, 6, 12].map((rate) => <option key={rate} value={rate}>{rate} bars/s</option>)}
-            </select></label>
-            <button className="replay-button primary" type="button" disabled={!ready || !canStep || (!isPlaying && pending)} onClick={() => setPlaying(!isPlaying)}>{isPlaying ? "Pause replay" : "Play replay"}</button>
-            <button className="replay-button" type="button" disabled={!ready || !canStep || pending || isPlaying} onClick={step}>{imported ? "Step one session" : "Step one day"}</button>
-            <button className="replay-button" type="button" onClick={restart}>Reset replay</button>
-            <button className="replay-button" type="button" onClick={exitReplay}>Exit replay</button>
-          </div>
+          <ReplayActions speed={speed} onSpeed={setSpeed} isPlaying={isPlaying} canStep={ready && canStep} pending={pending}
+            onToggle={() => setPlaying(!isPlaying)} onStep={step} onReset={restart} onExit={exitReplay}
+            stepLabel={imported ? "Step one session" : "Step one day"} />
         </div>
         <div className="replay-ledger">
           <div><h3 id="alert-feed-title"><span className="signal-key" aria-hidden="true">▼</span>Simulated alerts</h3><p>Markers show confirmed closes. No notifications sent.</p></div>

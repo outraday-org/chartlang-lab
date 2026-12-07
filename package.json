@@ -8,8 +8,13 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "study:compile": "node scripts/compile-study.mjs",
+    "daily-input": "node scripts/daily-input.mjs",
+    "scan": "node scripts/scan-daily.mjs",
+    "scanner-case": "node scripts/select-scanner-case.mjs",
+    "capture-case": "node scripts/capture-scanner-case.mjs",
     "dev": "pnpm study:compile && vite --host 127.0.0.1",
-    "test": "node --test src/*.test.ts"
+    "test": "node --test src/*.test.ts",
+    "test:browser": "node scripts/check-scanner-browser.mjs"
   },
   "dependencies": {
     "@invinite-org/chartlang-adapter-kit": "1.13.0",

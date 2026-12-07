@@ -1,6 +1,6 @@
 # Normalize and freeze local daily data and universe membership
 
-> **Status: TODO**
+> **Status: DONE**
 
 ## Goal
 
@@ -40,3 +40,9 @@ A checked-in multi-symbol fixture, a validated local multi-symbol package and a 
 - Import and offline fixture produce deterministic IDs; a correction changes the input revision and digest, not a prior snapshot.
 - Split-basis mismatch and missing provenance refuse; old one-symbol private import still works without becoming eligible for a real top-500 or public-output claim.
 - Interrupted/partial input is inspectable by reason without leaking secrets, and cannot be passed off as complete data.
+
+## Findings
+
+- `pnpm test`: 21 passed, including package parity, point-in-time selection and bars, early close/DST, rights refusal, incomplete input, concurrent/failed writes, and the unchanged legacy import and replay.
+- `pnpm daily-input --fixture` twice: both complete, 2/2 fictional listings, session 2026-04-22, SHA-256 `7b86659a33f262ec875ece33357cca2a8c2f0954b166d1a41784345374b00e97`.
+- `git diff --check`: clean. No external provider, live run or real entitlement was exercised.

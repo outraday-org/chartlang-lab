@@ -3,6 +3,12 @@ import { normalizeDailyCloses, SYNTHETIC_DAILY_CLOSES, type DailyClose } from ".
 export type DailyCandle = DailyClose & Readonly<{ open: number; high: number; low: number; volume: number }>;
 export const MAX_IMPORT_BYTES = 1_000_000;
 
+export function validOhlc(open: unknown, high: unknown, low: unknown, close: unknown): boolean {
+  return typeof open === "number" && typeof high === "number" && typeof low === "number" && typeof close === "number" &&
+    [open, high, low, close].every(price => Number.isFinite(price) && price > 0) &&
+    low <= Math.min(open, close) && high >= Math.max(open, close);
+}
+
 /** EODHD-shaped JSON or Lab day keys. Price fields stay on the same supplied basis. */
 export function normalizeDailyCandles(input: unknown): DailyCandle[] {
   if (!Array.isArray(input) || input.length === 0 || input.length > 2000) {
@@ -16,13 +22,11 @@ export function normalizeDailyCandles(input: unknown): DailyCandle[] {
     const { open, high, low, close } = row;
     const day = "day" in row ? row.day : "date" in row ? row.date : undefined;
     const volume = "volume" in row ? row.volume : 0;
-    if (typeof open !== "number" || typeof high !== "number" || typeof low !== "number" || typeof close !== "number" ||
-      ![open, high, low, close].every(price => Number.isFinite(price) && price > 0) ||
-      low > Math.min(open, close) || high < Math.max(open, close)) {
+    if (!validOhlc(open, high, low, close)) {
       throw new Error(`Invalid OHLC values at row ${line}.`);
     }
     if (typeof volume !== "number" || !Number.isFinite(volume) || volume < 0) throw new Error(`Invalid volume at row ${line}.`);
-    return { day, open, high, low, close, volume };
+    return { day, open: open as number, high: high as number, low: low as number, close: close as number, volume };
   });
   const days = normalizeDailyCloses(candles);
   return candles.map((row, index) => ({ ...row, day: days[index].day }));

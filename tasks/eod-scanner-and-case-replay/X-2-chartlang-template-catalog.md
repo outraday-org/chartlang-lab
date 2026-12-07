@@ -1,6 +1,6 @@
 # Build the versioned Chartlang template catalog and signal path
 
-> **Status: TODO**
+> **Status: DONE**
 
 ## Goal
 
@@ -49,3 +49,9 @@ A catalog links stable template IDs and versions to exact source, compiler/runti
 - Real compiler/host fixtures pin all ten variants, exact boundaries, event identity, numeric evidence and report no event on warm-up, intraday previews, equality-only/non-edge bars or unavailable lookbacks. Include inclusive RVOL threshold, missing/zero volume and modifier-only crossing cases.
 - Batch case evaluation and a fresh prefix-plus-one-close run agree on the same D signal, inputs and values. Altering future bars leaves earlier events unmodified. Version/config drift, bad diagnostics and malformed metadata refuse before a signal enters a consumer.
 - Adding a new catalog variant reuses the same validation, compile and runner seams. Existing EMA/RSI and replay lessons still operate.
+
+## Findings
+
+- `pnpm test`: 26 passed. The pinned real host exercises all ten variants, exact decimal gap and RVOL boundaries, unavailable lookback/volume, opposite base events, metadata refusal, fresh prefix/batch parity and the legacy lessons. The pinned runtime mutates its head on tick, so suppression is tested on an isolated host; scanner runs never feed ticks into confirmed state.
+- `pnpm study:compile`: passed with exact source and module hashes checked against the catalog and compiler/core/runtime/host package versions pinned. No downloaded or imported code is compiled. Case integration switched SMA/RVOL to fixed-order window sums so decimal evidence cannot depend on the length of the preceding warm-up; the real host and fixture parity tests passed again.
+- `git diff --check`: clean.

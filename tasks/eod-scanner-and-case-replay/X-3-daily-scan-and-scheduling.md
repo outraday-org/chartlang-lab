@@ -1,6 +1,6 @@
 # Scan a dated session and prepare an opt-in after-close runner
 
-> **Status: TODO**
+> **Status: DONE**
 
 ## Goal
 
@@ -37,3 +37,9 @@ The operator can inspect or rerun one as-of session; the scheduler uses the same
 - Deterministic fixture run yields the named Task 1 hit on D and zero fixture-network requests; repeat and shuffled read order preserve identity/order. No hit and no eligible rows are different.
 - Tests pin no stale fallback, ranking invariant to future price edits, provisional/missing D, differing per-template coverage, deadline/DST/holiday/early close and honest failure exit states.
 - Simulated overlap/interruption never finalizes duplicate or half-written ledgers. A lapsed scheduler creates no run for the wrong session. Nothing is scheduled, uploaded or published by implementing this task.
+
+## Findings
+
+- `pnpm test`: 31 passed, including no fallback, missing/provisional D and config coverage, fake-clock deadline/DST/holiday/early close, overlap refusal and atomic writer regression.
+- `pnpm scan --fixture --session 2026-04-22` twice: both returned the same complete ledger `78e40da65d3fc171ddd825dd3123a3c0fe5e60a5a8aaf97dfe6c9f7643709d89`, with 2/2 confirmed synthetic listings and 4 hits, including `LAB-SIM-A`’s USD 103/100 breakout. No provider request, real scheduler activation or publication.
+- `git diff --check`: clean.

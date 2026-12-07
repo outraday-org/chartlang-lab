@@ -673,7 +673,7 @@ export async function runWebglLoop(
 export async function runWebglEvent(
     handle: WebglAdapterHandle,
     event: CandleEvent,
-    opts: RunWebglLoopOpts & { prepareReplay?: (emissions: RunnerEmissions) => void } = {},
+    opts: RunWebglLoopOpts & { prepareReplay?: (emissions: RunnerEmissions) => void; styleReplay?: (emissions: RunnerEmissions) => RunnerEmissions } = {},
 ): Promise<void> {
     const state = HANDLE_STATE.get(handle);
     if (state === undefined) throw new Error("runWebglEvent: invalid adapter");
@@ -693,6 +693,6 @@ export async function runWebglEvent(
     opts.prepareReplay?.(emissions);
     if (opts.prepareReplay && event.kind === "close") state.view.reset();
     applyCandleEvent(state, event);
-    handle.onEmissions(emissions);
+    handle.onEmissions(opts.styleReplay?.(emissions) ?? emissions);
     if (opts.prepareReplay) handle.drawNow();
 }

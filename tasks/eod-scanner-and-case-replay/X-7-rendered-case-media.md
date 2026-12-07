@@ -1,6 +1,6 @@
 # Export a real chart still, replay video and exact source still
 
-> **Status: TODO**
+> **Status: DONE**
 
 ## Goal
 
@@ -38,3 +38,10 @@ A no-key capture starts a local isolated browser, opens a frozen synthetic case 
 - One synthetic command generates a real renderer PNG, playable MP4 and hashed-source PNG; captions/marker/inputs agree with browser and ledger, and 360 px and regular-size checks show the logo and readable labels. The MP4 progresses from an empty pre-D state to the actual D signal; a current clip never uses a post-D frame or fill.
 - Colocated tests cover missing encoder, mismatched source/run/frame, unexpected date advancement and deny-by-default real public export. A failure cannot leave files presented as ready to publish. The product's normal study/replay remains unchanged.
 - The default command works without provider network calls, credentials, another checkout, or permission to publish anything. No private prices/captures are committed.
+
+## Findings
+
+- `pnpm capture-case --case demo:channel-20-up --use private --out captures/verified` and the same command with `--profile regular`: both complete. At 360 and 720 CSS px, isolated Chrome 158 used the composed WebGL2 Lab. FFmpeg/FFprobe 9.0.2 verified 72 H.264/yuv420p frames at 24 fps and 1/24000 timebase, at 720×2160 and 1440×3480 respectively. Decoded frame 29 has no signal marker; frame 30 shows the matching CLI signal (USD 103 above USD 100) and is the chart still's input. The final D state is pending, with zero fills. Regular chart and source stills inspected at 360 px were readable. Source PNG text matched pinned bytes for lines 46–50 and 73–78, with resolved inputs shown separately.
+- `captureCase` using the selected synthetic D-only record, frozen selection plan and matching April 24 forward snapshot (compact, height 1360 CSS px): 126 frames. It recorded April 21–24 with no skipped session, held the D still at frame 30, and reported the first and only fill on April 23; April 24 was the last frame state. Decoded frame samples, sizes and recomputed SHA-256 asset hashes agreed with all three local manifests.
+- `pnpm test`: 47 passed, including missing encoder, source mismatch, stale/advanced frame, partial and unapproved real output refusal, and failure/overlap cleanup. `pnpm test:browser`: 360/1280 px baseline and legacy replays still pass with the shared browser harness. The dev server returned 403 for a direct cache-record URL. `git diff --check`: clean.
+- Only the separately authorized synthetic captures were recorded, under ignored `captures/`. No provider request, real-data capture, upload or publication occurred.

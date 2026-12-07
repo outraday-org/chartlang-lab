@@ -13,6 +13,12 @@ export class DailyCloseSeriesError extends Error {
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
 
+export function isDayKey(day: unknown): day is string {
+  if (typeof day !== "string" || !DAY_KEY.test(day)) return false;
+  const epoch = Date.parse(`${day}T00:00:00.000Z`);
+  return Number.isFinite(epoch) && new Date(epoch).toISOString().slice(0, 10) === day;
+}
+
 /** Validate an ascending series without sorting it or accepting local/instant timestamps. */
 export function normalizeDailyCloses(input: unknown): DailyClose[] {
   if (!Array.isArray(input)) {
@@ -33,8 +39,7 @@ export function normalizeDailyCloses(input: unknown): DailyClose[] {
     if (typeof day !== "string" || !DAY_KEY.test(day)) {
       throw new DailyCloseSeriesError("invalid", `Expected a UTC YYYY-MM-DD day at row ${index + 1}.`);
     }
-    const epoch = Date.parse(`${day}T00:00:00.000Z`);
-    if (!Number.isFinite(epoch) || new Date(epoch).toISOString().slice(0, 10) !== day) {
+    if (!isDayKey(day)) {
       throw new DailyCloseSeriesError("invalid", `Invalid calendar day at row ${index + 1}.`);
     }
     if (day <= previousDay) {
