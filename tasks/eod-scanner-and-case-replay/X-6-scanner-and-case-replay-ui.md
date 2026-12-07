@@ -1,6 +1,6 @@
 # Add the scanner and selected-case replay to the Lab
 
-> **Status: TODO**
+> **Status: DONE**
 
 ## Goal
 
@@ -39,3 +39,10 @@ Task 5's scan/case contracts and rights checks (and Tasks 1–4 transitively). R
 - Fresh local browser, no provider keys and no provider requests: open the named fixture, inspect eligible/no-hit/partial states, select the golden case, see an empty pre-D marker/feed and the exact signal on D, and see an unfilled latest intent. Verify the signal ID/evidence against the CLI ledger.
 - Browser verification at desktop and 360 px exercises keyboard selection, reset, failed local import and return to existing demos. Colocated replay tests cover end cutoff, repeated step, unmount/reset stale completions and differing future bars not changing earlier visible state.
 - A mismatch or renderer failure cannot be reported as a successful capture-ready state. Current-D and historical-H states use separately labelled stats and disclose no later bar.
+
+## Findings
+
+- `pnpm test`: 42 passed. The real worker tests validate the generated bundle and replay history, fail on signal mismatch, stop at D/H, and discard stale/repeated steps. The historical branch reproduces the same pre-D and D rows, level and signal.
+- `pnpm dev --port 4179 --strictPort` with `pnpm test:browser`: passed on isolated Chrome 158 at 1280 and 360 CSS px with real WebGL2. Keyboard navigation, no-hit and partial states, invalid files, reset, legacy demo and private JSON replay worked. Before April 22 there was no signal, no stats and no scale contribution from D; at D the painted marker matched the CLI event ID for USD 103 over USD 100, with one pending intent. Historical replay stopped at H with separate stats. A simulated WebGL context loss invalidated readiness. No outbound tab requests, screenshots or video.
+- WebGL rule/average line palette passed the dark-surface contrast and color separation checks. `git diff --check`: clean.
+- Optional `pnpm exec vite build --outDir <scratch>` failed: the pinned adapter-kit `canvas/mockContext.js` imports `node:crypto` and Vite reports `createHash` is not exported by `__vite-browser-external`. Reproduced unchanged on the `d80f54a` baseline. Production bundling is deferred by the tasklist; the supported localhost workflow above passed.

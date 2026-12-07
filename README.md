@@ -2,16 +2,34 @@
 
 An open-source home for chart experiments you can replay: write an indicator in TypeScript, watch it run one day at a time, and see what changes when you turn its signals into a strategy.
 
-**Status:** the local candle and indicator demo, private JSON import, and alert replay run. There is no live market-data connector or backtester. No market data is included.
+**Status:** the local candle demo, private JSON import, alert replay and scanner-to-case workflow run. A Node-only Massive adapter is optional; no market data or provider keys are included. The Chartlang Daily Signal series is for real stocks only. Synthetic fixtures are for local testing, development and reproduction, not a substitute for an editorial case. Use no-fee sources whose terms actually permit the intended use; free access alone does not grant public display or redistribution rights.
 
-## Run the Lab locally
+## Install and run the Lab
 
 - **Runtime:** Node.js 24+ and a browser with WebGL2. Use pnpm 9.12.0 (pinned in `package.json`).
 - **Install:** `pnpm install --frozen-lockfile`
-- **Develop:** `pnpm dev` and open the printed localhost address. On each start, the Node compiler writes the trusted study's `.chart.js` and manifest to `public/study/`. If you change the study source while Vite is running, rerun `pnpm study:compile` and refresh.
+- **Develop:** `pnpm dev` and open the printed localhost address. On each start, the Node compiler writes the trusted study, scanner rules and synthetic demo bundle to `public/study/`. If you change source while Vite is running, rerun `pnpm study:compile` and refresh.
 - **Test:** `pnpm test` runs the fixture validation and real Chartlang compiler/host tests without a browser.
 
-No keys, sibling checkout, external runtime requests or service are required. The browser only reads local study assets and runs their code in a dedicated module Worker.
+No keys, sibling checkout, external runtime requests or service are required for the local demo. The browser only reads local study assets and runs their code in a dedicated module Worker.
+
+### Optional: real stock data with Massive
+
+1. Copy `.env.example` to `.env` and set `MASSIVE_API_KEY` from your own Massive account. `.env` is ignored; never commit it or use a `VITE_` prefix. Only the Node ingestion command loads the key. An already configured process environment also works.
+2. Prepare a private schema-1 input JSON with `session` and `calendar` (same calendar object as the [scanner manifest below](#scanner-input-snapshots)). Use the latest session **before the current New York date**. Include the calendar through the current date and at least 252 completed sessions plus the longest rule's warm-up. Leave out `universe` to build it from Massive. The adapter joins the dated active US ticker list to same-session positive market caps, accepts USD common stocks on US exchanges, and groups by CIK. For multiple classes it designates the ticker with the largest reported cap (ties by ticker); it never adds the classes' caps together. The scan takes the 500 largest issuers **with a reported cap and matching listing metadata**. This isn't an independent census of the whole US market. You can still supply an explicit `universe` object from another dated source. A missing cap date is refused, not substituted with today's list.
+3. Prepare the private rights record described below for provider `massive`, dataset `us-stocks-daily-adjusted`, revision `adapter-v1`. Record only rights actually granted to your account. Access to the API does not itself permit X charts, videos or derived figures.
+4. From the Lab root, freeze the inputs and scan the returned snapshot ID:
+
+   ```sh
+   pnpm daily-input --adapter massive --input /private/session-input.json --rights /private/massive-rights.json
+   pnpm scan --dataset <snapshot-id> --session YYYY-MM-DD --rights /private/massive-rights.json
+   ```
+
+The adapter requests one split-adjusted USD daily history per selected ticker, capped at four concurrent requests and spaced at least 250 ms apart. Missing bars stay missing. It reads a prior New York session so a still-updating same-day candle is not treated as final; observation and adjustment timestamps describe the fetch, not the historical close. This is a private snapshot workflow, not a reconstruction of what a provider showed at an earlier cutoff. A separately finalized same-day data package can still be passed to `scan --after-close`.
+
+### Connect a different source
+
+No Massive dependency is required to clone or run this repo. Use `daily-input --package` to import any provider's normalized local package. To write a Node adapter, implement `manifest({ signal })` plus either `series(listing, { manifest, signal })` or `bulk(listings, { manifest, signal })` (a `Map` keyed by `listingId`). Pass it to `collectDailyInput` in `scripts/daily-input.mjs`; it validates provenance, permissions, sessions, coverage and price basis independently of the transport. Keep keys, network access and provider-specific mapping in the Node adapter. For a built-in CLI choice, register it in `collectNamedAdapter`. No scanner, replay or browser change is needed.
 
 ## First demo: chart and indicators
 
@@ -41,10 +59,31 @@ The Lab vendors the runtime dependency closure of the MIT-licensed [upstream Web
 
 The mount follows the pinned [React starter adapter seam](https://github.com/outraday-org/chartlang/blob/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/apps/react-starter/src/lib/chart/activeAdapter.ts) and the [published module Worker convention](https://github.com/outraday-org/chartlang/blob/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/packages/host-worker/scripts/buildWorkerBoot.ts). The [Lab study](examples/trend-and-momentum.chart.ts) adapts the upstream [explicit pane routing](https://github.com/outraday-org/chartlang/blob/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/examples/scripts/explicit-pane-routing.chart.ts) example. The lockfile pins compiler 1.16.1, core and runtime 1.15.0, adapter-kit 1.13.0 and host-worker 1.7.1.
 
-## Follow-up demos
+## Scanner and case replay
 
-1. **Backtest:** Compare one crossover rule in separate trend and sideways windows. Start with one symbol, long/cash and explicit fees/slippage. A signal based on day D's close fills no earlier than the next available close if closes are the only observations. Show net return, buy-and-hold, equity curve, max drawdown and trade count, with window, price basis and assumptions visible. Label price return if dividends are excluded; only use data with a known corporate-action basis. Do not rank strategies or optimize parameters on the evaluation window. Add deterministic tests for crossover, next-bar fills and costs before interpreting returns.
-2. **Media:** Keep the chart and its key readings legible at 360 px. Put symbol, dates, source and simulation label in the visual itself. Record clips only after the relevant case runs and recording is authorized.
+Start the Lab, then open **Scanner → Synthetic demo → LAB-SIM-A → Replay case** with the **20-session upside breakout** filter. The replay starts paused at the April 21, 2026 close. **Step one session** reveals the fictional April 22 close of USD 103 over the prior USD 100 level. The marker and simulation appear together; the latest entry is pending. **Reset replay** returns to the pre-signal chart. Mouse, touch and arrow keys inspect committed bars without advancing them.
+
+Use **Open local scanner JSON** to inspect a scan or case `record.json`, or a schema-1 `{scan, cases}` bundle. A scan without its case record shows “Case not loaded”; open the matching case record separately. Partial runs, unavailable lookbacks and failed evaluations are different from no hits. Local real cases remain private; the browser reads the selected file without uploading it or calling a provider. The original **Open local OHLC JSON** on the Study page is still a separate chart-only import.
+
+To verify the walkthrough in an isolated browser, run `pnpm dev --port 4179 --strictPort` and then `pnpm test:browser`. The probe uses an installed Chrome (`CHROME_BIN` overrides the executable), checks 1280 and 360 CSS px, and takes no screenshots, recordings, or outbound requests.
+
+## Scanner simulation
+
+The standalone backtest starts with model USD 10,000, no positions, and exactly 252 scheduled sessions through the selected signal date, plus earlier rule warm-up. It uses the same confirmed Chartlang events as the scan. Enter long or short on a qualifying close; exit on the opposite base event or the tenth session held. Both fill only at the immediately following scheduled open. A missing execution bar stops the simulation; a new signal at the final close is pending, not a fill.
+
+Model v1 uses integer shares, 5 bps adverse slippage and 5 bps fees on each fill, and 3% annualized actual/365 short borrow on prior close liability. Short proceeds are restricted; real short losses can exceed initial equity, and the model does not establish borrow or execution feasibility. Results are split-only USD price return without dividends or interest. The same-window buy-and-hold reference is frictionless and unlevered. Historical forward replay, when explicitly selected before opening its later data, is reported separately from the fixed baseline. This is a case study, not validation of performance.
+
+### Record a local case
+
+```sh
+pnpm capture-case --case demo:channel-20-up --use private
+```
+
+This explicit synthetic selection starts an isolated loopback Lab and records its actual WebGL chart with the logo and overlays. It writes `chart.png` at the signal close, `replay.mp4` with a pause before and at the signal, `source.png` with labelled exact-source excerpts and resolved inputs, and `manifest.json` to a new directory under ignored `captures/`. The command does not upload or overwrite. Use `--case <case-id>` or `--case <record.json>` for an already frozen case. A current clip stops at D; a historical clip steps every session through its declared H but still takes the chart still at D.
+
+The local prerequisites are Chrome with WebGL2 and FFmpeg with `libx264` and FFprobe on `PATH` (`CHROME_BIN`, `FFMPEG_BIN`, and `FFPROBE_BIN` override them). The compact and `--profile regular` presets use 360×1080 and 720×1740 CSS px respectively at 2×. `--width` and `--height` set a fixed viewport within 360–720 and 720–2000 CSS px; pick a taller viewport if a forward panel would clip. The code still fits its excerpt independently. The MP4 uses H.264/yuv420p at 24 fps and a 1/24000 timebase. FFprobe verifies the stream, and the runner decodes frames around the reveal to check labels, candle pixels, marker and still parity before finalizing. `--out <directory>` changes the local output root. A failed attempt leaves no final output; after a hard interruption, confirm the runner stopped before clearing its empty lock or hidden staging directory.
+
+For real data, both `--use private` and `--use public` require an explicit private output directory outside this repository, applicable `--rights` (and `--forward-rights` for an extension), and operator-confirmed `--approvals` and `--confirm-display`. Supply the exact `--channel`, `--territory`, and `--purpose` (defaults describe local case review only). Approval is checked for each disclosure type before the browser opens and again before finalizing; public output cannot use a partial case. An approval does not cause or authorize automatic posting.
 
 ## Task workflow
 
@@ -56,9 +95,31 @@ Download a bounded JSON sample for [AAPL.US using the documented free EODHD demo
 
 For a private Apple replay, import the sample, enter `AAPL`, choose **Start after** `2025-01-02`, and set **Cross below** to `205`. Click **Replay imported candles**, select a speed and click **Play replay**. The first close is already loaded; playback reveals all 121 remaining trading sessions in order (122 total). With this level, the first alert is April 3, 2025: Apple closed at 203.19 after closing at 223.89 on April 2. Playback continues through June 30. The same setup works with other imported files; starting at a later session preloads only the earlier prefix. Indicators can still be warming up when you start at the first bar.
 
+## Scanner input snapshots
+
+Run `pnpm daily-input --fixture` to freeze the labelled, two-listing synthetic equity fixture through April 22, 2026. Re-running it returns the same SHA-256 ID. Records are immutable and local to `data-cache/daily-input/<id>/record.json`; the old browser-only import is unchanged.
+
+`pnpm daily-input --package <directory> [--rights <local-file>]` reads a schema-1 `manifest.json` and one `series/<listingId>.json` per selected listing. A matching fixture package needs no key or rights file; inspect its normalized record's `source`, `calendar`, `universe`, `request`, and `basis` for the manifest fields. Series files have `{listingId, revision, basis, bars}`; each supplied bar has `day`, numeric USD `open/high/low/close`, volume in shares or `null`, `state` (`final` or `provisional`), UTC `availableAt` and `revision`. Omit missing sessions instead of filling them. A session table attests coverage (`from` through `through`) and explicit New York session dates with UTC `openAt` and `closeAt`. The request pins the slice, session and decision cutoff. Preserve actual availability and split adjustment timing; late revisions do not establish earlier evidence.
+
+Real packages require a local operator rights record with `schema: 1`, exact `provider`, `dataset`, `revision`, `fetch/cache/compute: true`, UTC `validFrom` and `validUntil`, and a local `reference` to the approval basis. These attestations are not a substitute for the licence. Keep packages and rights outside Git and `public/`; there is no built-in provider or public display permission. An incomplete universe or candle slice produces a marked `partial` record (exit 2); invalid input is refused (exit 1). The ordinary chart JSON file is not a scanner package.
+
+### Scan a dated session
+
+- `pnpm scan --fixture --session 2026-04-22` evaluates the offline synthetic roster. A real, previously frozen package uses `pnpm scan --dataset <id> --session YYYY-MM-DD --rights <local-file>`. The dataset must cover that exact session and decision cutoff; a later constituent list is not historical evidence. Use repeatable `--template <id>` to narrow the catalog, and `--rvol` to apply the optional modifier.
+- Ledgers live under `data-cache/scan-runs/<id>/record.json`. Keep the dated ledger ID rather than treating an old hit as current. Rankings use universe rank, then bytewise template/config and listing IDs, never returns. Exit codes: `0` complete (possibly zero hits), `2` partial, `3` not a session, `4` not ready, `1` fault.
+- For an **uninstalled** local timer, run `pnpm scan --after-close --calendar <calendar.json> --feed <staging-root> --rights <local-file>` from the repository root with a private environment/key store if your own feed requires one. Set the timer to run periodically (for example, every 15 minutes); the command derives the day from `America/New_York` and uses the table's exact close, including DST and early closes. Stage each finalized package by atomically moving it into `<staging-root>/YYYY-MM-DD`; polling starts no earlier than close +30 minutes and ends by close +2 hours. A missing feed never falls back to the last ledger. An overlap is refused. After a hard stop, verify no scanner process owns the session before removing only its empty `data-cache/scan-locks/YYYY-MM-DD` directory. No timer is installed and the scanner does not publish or place orders.
+
+- If the latest completed session has no usable case, use `pnpm scan --recent --session YYYY-MM-DD --calendar <calendar.json> --feed <staging-root> --rights <local-file>`. Pass the latest completed New York session. This reads up to five dated real-data packages, newest first. It stops at the first complete Top 500 scan with a hit on that session's final candle. Use the `candidate.id` ledger with `scanner-case`; a `historical` selection must carry its actual date and can use a D-only backtest. The `checked` list distinguishes missing packages, incomplete scans and confirmed zero-hit scans. This command never downloads prices or reconstructs old universes from today's list.
+
+### Freeze a selected case
+
+1. Open a dated scan's `record.json` and choose an exact `hits[].event.id`. Run `pnpm scanner-case --scan <ledger-id> --signal <event-id> --mode current --reason '<editorial reason>'` to create `data-cache/cases/<case-id>/record.json`. For real data also pass `--rights <local-file>`. Current cases contain only the selected listing and only the pinned window through D.
+2. For a separately labelled forward slice, first use `--mode historical --through YYYY-MM-DD` instead of `--mode current`. That invocation freezes D and records a selection without reading forward prices. Then run `pnpm scanner-case --selection <selection-id> --forward-dataset <snapshot-id>` (real data also needs `--rights` and `--forward-rights`). Out-of-order dates, unavailable future sessions, changed basis and calendar mismatches refuse. For real data the plan must be recorded before the next session opens; use a D-only case for older finds without that evidence.
+3. Keep all real cases private by default. Display approval is a separate operator go/no-go for the exact provider, normalized dataset ID/revision, ticker/date scope, adjustment, audience, channel/territory/purpose, attribution, approval basis/reference and validity. A grant must cover each requested still, video, text/statistic, raw data, interactive display or code disclosure separately. Partial cases cannot be made public. Local rights records are not bundled or uploaded. There is no publishing command.
+
 ## Daily data and publication rights
 
-The free demo is for private local testing. Follow the [EODHD terms](https://eodhd.com/financial-apis/terms-conditions); public display in a website, still, or video needs explicit rights for the dataset and plan. Do not commit raw prices or put provider keys in the browser. Confirm source, symbol, session dates, adjustment basis and attribution before producing real-data media. Until rights are verified, use the labelled synthetic series in public. An optional no-key real-data line-chart example could use [ECB daily EUR/USD reference rates](https://data.ecb.europa.eu/help/api/data), with [ECB reuse conditions](https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html) and attribution. They are **reference rates**, not equity OHLC or executable fills.
+The free demo is for private local testing. Follow the [EODHD terms](https://eodhd.com/financial-apis/terms-conditions); public display in a website, still, or video needs explicit rights for the dataset and plan. Do not commit raw prices or put provider keys in the browser. Confirm source, symbol, session dates, adjustment basis and attribution before producing real-data media. **No verified real-equity source means no Daily Signal post**, not a synthetic replacement. An optional no-key real-data line-chart example could use [ECB daily EUR/USD reference rates](https://data.ecb.europa.eu/help/api/data), with [ECB reuse conditions](https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html) and attribution. They are **reference rates**, not equity OHLC or executable fills.
 
 ## Starting examples
 

@@ -1,6 +1,6 @@
 # Build the standalone candle backtest engine
 
-> **Status: TODO**
+> **Status: DONE**
 
 ## Goal
 
@@ -38,3 +38,9 @@ Given a contiguous, dated OHLC slice, confirmed signal stream and explicit froze
 - Hand-worked long and short examples reconcile entry/exit prices, fees, weekend borrow, final equity, return, drawdown and closed trades. An up-close signal fills at the next open with adverse friction, not at either close. Flat/zero-share, duplicate signal and overnight gap cases behave as specified.
 - Cases prove that the window/warm-up initializes cash, a cutoff-close event remains pending, missing next sessions do not slide fills, and a held position at cutoff is marked rather than invented as closed.
 - Mutating any post-D bar cannot change the D baseline; historical H results and marks can change only within the explicitly exposed forward slice. No live orders or later bars embedded in a current case.
+
+## Findings
+
+- `pnpm test`: 36 passed. Long/short hand-worked cases reconcile cash, friction, borrow, drawdown and closed trades. Tests cover next-open execution, missing sessions, warm-up, zero shares, duplicate input events, held positions, the tenth-close exit, and independent forward evaluation.
+- Real Chartlang fixture evaluation through April 22, 2026: USD 10,000 ending model equity, no position, and one pending entry on the golden close. No live orders, price feed or future bars were used for that baseline.
+- `git diff --check`: clean.

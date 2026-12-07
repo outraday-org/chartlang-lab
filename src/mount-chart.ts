@@ -3,7 +3,10 @@
 import { createWorkerHost, type HostCompiledScript } from "@invinite-org/chartlang-host-worker";
 import StudyWorker from "@invinite-org/chartlang-host-worker/worker-boot?worker";
 import type { DailyCandle } from "./daily-ohlc";
-import { createReplay, DEMO_REPLAY, replayTimeWindow, type ReplayConfig, type ReplaySnapshot } from "./replay";
+import type { CandleEvent, RunnerEmissions } from "@invinite-org/chartlang-adapter-kit";
+import type { CasePayload } from "./scanner-case";
+import { makeScreenContext, verifyScreenArtifact } from "./signal-evaluation";
+import { createCaseReplay, createReplay, DEMO_REPLAY, replayTimeWindow, type CaseReplaySnapshot, type ReplayConfig, type ReplaySnapshot } from "./replay";
 import { DEFAULT_FAST_LENGTH, historyFrom, readStudy, type FastLength, type StudyReadings } from "./study";
 import type { AxisRenderInfo } from "./vendor/webgl/axes";
 import { WEBGL_CAPABILITIES } from "./vendor/webgl/capabilities";
@@ -20,11 +23,22 @@ async function loadStudy(signal: AbortSignal): Promise<HostCompiledScript> {
   return { moduleSource: await script.text(), manifest: await manifest.json() };
 }
 
+export const CASE_PLOT_COLORS = { "Rule level": "#c78637", "Fast SMA": "#299fac" } as const;
+
+async function loadCaseStudy(payload: CasePayload, signal: AbortSignal): Promise<HostCompiledScript> {
+  const response = await fetch(`${import.meta.env.BASE_URL}study/daily-screens-v1.json`, { signal });
+  if (!response.ok) throw new Error("Compiled screen unavailable. Run pnpm study:compile, then reload.");
+  const bundle = await response.json();
+  await verifyScreenArtifact(payload.config, bundle);
+  return bundle;
+}
+
 type MountOptions = {
   onAxes: (info: AxisRenderInfo) => void;
   onSelect: (index: number) => void;
-  onStudy: (length: FastLength, readings: StudyReadings) => void;
+  onStudy?: (length: FastLength, readings: StudyReadings) => void;
   onReplay?: (snapshot: ReplaySnapshot) => void;
+  caseReplay?: { payload: CasePayload; publish: (snapshot: CaseReplaySnapshot) => void };
   replayConfig?: ReplayConfig;
   onError: (message: string) => void;
 };
@@ -48,11 +62,14 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
   let bundle: HostCompiledScript | undefined;
   let axis: AxisRenderInfo | undefined;
   let bottom = 0;
-  let replay: ReturnType<typeof createReplay> | undefined;
+  type AnyReplay = ReplaySnapshot | CaseReplaySnapshot;
+  let replay: { start: () => Promise<AnyReplay | undefined>; step: () => Promise<AnyReplay | undefined> } | undefined;
+  const caseReplay = opts.caseReplay;
+  const replaying = Boolean(opts.onReplay || caseReplay);
   let replayCount = 0;
   let stagedAxes: AxisRenderInfo[] | undefined;
 
-  async function publishReplay(advance: () => Promise<ReplaySnapshot | undefined>) {
+  async function publishReplay(advance: () => Promise<AnyReplay | undefined>) {
     try {
       const snapshot = await advance();
       if (!snapshot || signal.aborted) return;
@@ -60,7 +77,8 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
       const axes = stagedAxes;
       stagedAxes = undefined;
       for (const info of axes ?? []) opts.onAxes(info);
-      opts.onReplay?.(snapshot);
+      if ("readings" in snapshot) opts.onReplay?.(snapshot);
+      else caseReplay?.publish(snapshot);
     } catch (error) { fail(error); }
   }
 
@@ -108,14 +126,14 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
     if (x < 0 || x > rect.width || y < rect.y || y > bottom) return;
     const { xMin, xMax } = axis.window;
     const first = Math.max(0, Math.ceil(xMin));
-    const last = Math.min((opts.onReplay ? replayCount : rows.length) - 1, Math.floor(xMax));
+    const last = Math.min((replaying ? replayCount : rows.length) - 1, Math.floor(xMax));
     if (last < first) return;
     const candidate = Math.round(xMin + (x / rect.width) * (xMax - xMin));
-    if (opts.onReplay && candidate >= replayCount) return;
+    if (replaying && candidate >= replayCount) return;
     opts.onSelect(Math.min(last, Math.max(first, candidate)));
   }
 
-  const event = opts.onReplay ? undefined : historyFrom(rows);
+  const event = replaying ? undefined : historyFrom(rows);
   async function applyPending() {
     if (running || !bundle || !adapter || signal.aborted) return;
     running = true;
@@ -129,7 +147,7 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
           replaceHistory(emissions) {
             if (version !== revision) return false;
             const readings = readStudy(emissions, rows);
-            opts.onStudy(activeLength, readings);
+            opts.onStudy?.(activeLength, readings);
             return true;
           },
         });
@@ -140,7 +158,7 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
   }
 
   const replayConfig = opts.replayConfig ?? DEMO_REPLAY;
-  const recovery = opts.onReplay ? "Reset replay" : "Retry chart";
+  const recovery = replaying ? "Reset replay" : "Retry chart";
   const contextLost = () => new Error(`The WebGL2 context was lost. ${recovery} to open a new context.`);
 
   let gl: WebGL2RenderingContext | null = null;
@@ -150,7 +168,7 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
     host = createWorkerHost({
       workerLike: new StudyWorker(),
       capabilities: WEBGL_CAPABILITIES,
-      resolveInputs: () => ({ fastLength: activeLength, replayLevel: replayConfig.level, showReplayLevel: Boolean(opts.onReplay) }),
+      resolveInputs: () => caseReplay?.payload.config.inputs ?? { fastLength: activeLength, replayLevel: replayConfig.level, showReplayLevel: Boolean(opts.onReplay) },
       onWorkerError: (message) => fail(new Error(`Chartlang worker: ${message}`)),
     });
     adapter = createWebglAdapter({
@@ -161,14 +179,14 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
       alertBadgeFilter: () => false,
       devicePixelRatio: window.devicePixelRatio || 1,
       initialVisibleBars: 120,
-      replayXWindow: opts.onReplay ? (count) => replayTimeWindow(count, replayConfig.source === "import" ? 32 : 120) : undefined,
+      replayXWindow: replaying ? (count) => replayTimeWindow(count, caseReplay || replayConfig.source === "import" ? 32 : 120) : undefined,
       palette: { ...DEFAULT_PALETTE, gridLine: "#26343b", candleWick: "#99a9b0" },
       requireWebgl2: true,
       fixedYRanges: { rsi: [0, 100] },
       onRenderError: fail,
       onAxes(info) {
         if (info.paneKey === "overlay") axis = info;
-        if (info.paneKey === "rsi") bottom = info.cssRect.y + info.cssRect.height;
+        if (info.paneKey === "rsi" || caseReplay && info.paneKey === "overlay") bottom = info.cssRect.y + info.cssRect.height;
         if (stagedAxes) stagedAxes.push(info);
         else opts.onAxes(info);
       },
@@ -180,20 +198,29 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
     observer.observe(container);
     watchDpr();
     const replayAdapter = adapter;
-    if (opts.onReplay) {
-      replay = createReplay(rows, signal, async (candle, validate) => {
-        await runWebglEvent(replayAdapter, candle, {
-          signal,
-          prepareReplay(emissions) {
-            validate(emissions);
-            stagedAxes = [];
-          },
-        });
-        if (!signal.aborted && gl?.isContextLost()) throw contextLost();
-      }, replayConfig);
+    async function consumeReplay(candle: CandleEvent, validate: (emissions: RunnerEmissions) => void) {
+      await runWebglEvent(replayAdapter, candle, {
+        signal,
+        prepareReplay(emissions) {
+          validate(emissions);
+          stagedAxes = [];
+        },
+        styleReplay: caseReplay ? (emissions) => ({ ...emissions, plots: emissions.plots.map(plot => {
+          const color = CASE_PLOT_COLORS[plot.title as keyof typeof CASE_PLOT_COLORS];
+          return color && plot.style.kind === "line" ? { ...plot, style: { ...plot.style, color, lineStyle: plot.title === "Rule level" ? "dashed" : "solid" } } : plot;
+        }) }) : undefined,
+      });
+      if (!signal.aborted && gl?.isContextLost()) throw contextLost();
     }
-    void loadStudy(signal).then(async (compiled) => {
+    if (opts.onReplay) replay = createReplay(rows, signal, consumeReplay, replayConfig);
+    void (caseReplay ? loadCaseStudy(caseReplay.payload, signal) : loadStudy(signal)).then(async (compiled) => {
       if (signal.aborted) return;
+      if (caseReplay) {
+        const p = caseReplay.payload;
+        const context = await makeScreenContext(p.config, p.datasetId, p.listing.id);
+        if (signal.aborted) return;
+        replay = createCaseReplay(p, context, signal, consumeReplay);
+      }
       if (replay) {
         await replayAdapter.host.load(compiled);
         await publishReplay(replay.start);
@@ -210,7 +237,7 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
       if (replay) await publishReplay(replay.step);
     },
     setFastLength(length: FastLength) {
-      if (opts.onReplay || length === desiredLength) return;
+      if (replaying || length === desiredLength) return;
       desiredLength = length;
       revision += 1;
       void applyPending();

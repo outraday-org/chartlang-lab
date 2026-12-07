@@ -51,13 +51,13 @@ None. The shipped Lab is the starting point; there is no cross-tasklist or sibli
 
 | # | Task | Type | Dependencies | Complexity |
 | --- | --- | --- | --- | --- |
-| 1 | [Versioned local daily data and universe](1-local-daily-data-and-universe.md) | Data | None | High |
-| 2 | [Chartlang template catalog and signal path](2-chartlang-template-catalog.md) | Runtime | 1 | High |
-| 3 | [Dated CLI scan and after-close setup](3-daily-scan-and-scheduling.md) | CLI/Ops | 1, 2 | Medium |
-| 4 | [Standalone backtest engine](4-standalone-backtest.md) | Simulation | 1, 2 | High |
-| 5 | [Editorial cases and permission gate](5-editorial-cases-and-permissions.md) | Workflow | 3, 4 | Medium |
-| 6 | [Scanner and case replay in the Lab](6-scanner-and-case-replay-ui.md) | UI | 5 | Medium |
-| 7 | [Renderer-driven stills and replay video](7-rendered-case-media.md) | Media | 5, 6 | Medium |
+| 1 | [Versioned local daily data and universe](X-1-local-daily-data-and-universe.md) | Data | None | High |
+| 2 | [Chartlang template catalog and signal path](X-2-chartlang-template-catalog.md) | Runtime | 1 | High |
+| 3 | [Dated CLI scan and after-close setup](X-3-daily-scan-and-scheduling.md) | CLI/Ops | 1, 2 | Medium |
+| 4 | [Standalone backtest engine](X-4-standalone-backtest.md) | Simulation | 1, 2 | High |
+| 5 | [Editorial cases and permission gate](X-5-editorial-cases-and-permissions.md) | Workflow | 3, 4 | Medium |
+| 6 | [Scanner and case replay in the Lab](X-6-scanner-and-case-replay-ui.md) | UI | 5 | Medium |
+| 7 | [Renderer-driven stills and replay video](X-7-rendered-case-media.md) | Media | 5, 6 | Medium |
 
 ## Code Reuse
 

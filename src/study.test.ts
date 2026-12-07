@@ -1,39 +1,17 @@
 import { strict as assert } from "node:assert";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { MessageChannel } from "node:worker_threads";
 import { compile } from "@invinite-org/chartlang-compiler";
-import { createWorkerBoot, createWorkerHost } from "@invinite-org/chartlang-host-worker";
+import { loopbackHost } from "../scripts/screen-host.mjs";
 import { normalizeDailyCandles, SYNTHETIC_DAILY_CANDLES } from "./daily-ohlc.ts";
 import type { CandleEvent } from "@invinite-org/chartlang-adapter-kit";
 import { createReplay, replayTimeWindow, type ReplaySnapshot } from "./replay.ts";
 import { historyFrom, readStudy, STUDY_TITLES, type FastLength } from "./study.ts";
-import { WEBGL_CAPABILITIES } from "./vendor/webgl/capabilities.ts";
 
 async function compileStudy() {
   const sourcePath = "examples/trend-and-momentum.chart.ts";
   return compile(await readFile(new URL(`../${sourcePath}`, import.meta.url), "utf8"), {
     apiVersion: 1, sourcePath,
-  });
-}
-
-// Real host and worker protocol, over a loopback message port rather than a GPU/browser.
-function loopbackHost(resolveInputs: () => { fastLength: FastLength; replayLevel?: number; showReplayLevel?: boolean }) {
-  const { port1, port2 } = new MessageChannel();
-  createWorkerBoot({
-    addEventListener: (_, listener) => port2.addEventListener("message", listener),
-    postMessage: (frame) => port2.postMessage(frame),
-  });
-  port1.start();
-  port2.start();
-  return createWorkerHost({
-    workerLike: {
-      addEventListener: (type, listener) => { if (type === "message") port1.addEventListener(type, listener); },
-      postMessage: (frame) => port1.postMessage(frame),
-      terminate: () => { port1.close(); port2.close(); },
-    },
-    capabilities: WEBGL_CAPABILITIES,
-    resolveInputs,
   });
 }
 

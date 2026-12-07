@@ -1,6 +1,6 @@
 # Freeze human-selected cases and apply the publication permission gate
 
-> **Status: TODO**
+> **Status: DONE**
 
 ## Goal
 
@@ -38,3 +38,9 @@ A person chooses an actual hit from today's or an earlier dated ledger. A single
 - Exact dated hit → immutable case and simulation bound to the source rule; wrong ID/hash, missing point-in-time ledger, missing next-session history and partial-public requests refuse by name. Public-safe fixture output needs no keys.
 - D-only input cannot leak post-D stats or bars. The historical case requires a separately recorded selection and H before that path releases the forward segment; old outcomes cannot rewrite the already frozen D record.
 - Tests exercise private-only, unknown, expired and wrong-scope rights, the exact approved use, and attempted relabeling of real input. A lack of real public permission never blocks the default synthetic path.
+
+## Findings
+
+- `pnpm test`: 39 passed (repeated with `NODE_OPTIONS=--test-reporter=dot`). Tested digest and binding refusal, synthetic provenance, selection before forward load, exact H, frozen D accounting, and scope/expiry/disclosure refusals. The directly passed `pnpm test --test-reporter=dot` invocation was rejected by pnpm before running tests; the environment flag worked.
+- `pnpm scanner-case --scan <fixture-ledger-id> --signal <channel-20-up-event-id> --mode current --reason 'First 20-session upside breakout in the fixture window'`: complete D-only case `ea827181f4890846aa25832652f73940ad3ad37043d9ab83bcc2362cf05f2407` with the pending entry bound to the scan event.
+- `git diff --check`: clean. Rights tests use local test grants only; no real records were authorized, displayed publicly or sent anywhere.
