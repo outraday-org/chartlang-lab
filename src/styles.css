@@ -53,6 +53,32 @@ h1 { font-family: Georgia, "Times New Roman", serif; letter-spacing: -.045em; fo
 .ema-controls input:checked + span { background: var(--accent); color: var(--page); }
 .ema-controls input:focus-visible + span, .plot:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .ema-controls:disabled { opacity: .5; }
+.inspection-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.replay-button {
+  min-height: 36px;
+  padding: 6px 11px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 13px;
+}
+.replay-button:not(:disabled):hover { border-color: var(--muted); }
+.replay-button.primary { background: var(--accent); color: var(--page); border-color: var(--accent); font-weight: 650; }
+.replay-button:disabled { background: var(--surface); color: var(--muted); border-color: var(--edge); cursor: default; }
+.fixture-note { margin: 0 0 12px; color: var(--muted); }
+.replay-panel { border-block: 1px solid var(--edge); margin-bottom: 12px; }
+.replay-transport, .replay-ledger { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 10px 12px; }
+.replay-transport h2 { font-size: 15px; font-weight: 650; }
+.replay-status, .replay-ledger p { color: var(--muted); font-size: 12px; }
+.replay-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.replay-ledger { justify-content: start; border-top: 1px solid var(--edge); background: var(--surface); }
+.replay-ledger h3 { margin: 0; font-size: 13px; }
+.replay-ledger ol { margin: 0; padding: 0; list-style: none; }
+.replay-ledger li { display: flex; flex-wrap: wrap; gap: 2px 12px; border-left: 2px solid var(--accent); padding-left: 9px; font-size: 13px; }
+.replay-ledger li + li { margin-top: 6px; }
+.replay-ledger time { font: 12px/1.5 var(--mono); color: var(--muted); }
 .chart { background: var(--surface); border: 1px solid var(--edge); border-radius: 7px; overflow: clip; }
 .chart-head { padding: 10px 15px; border-bottom: 1px solid var(--edge); gap: 7px; }
 .chart-head h2 { font-size: 15px; font-weight: 650; }
@@ -109,6 +135,8 @@ h1 { font-family: Georgia, "Times New Roman", serif; letter-spacing: -.045em; fo
   .key { width: 8px; }
   .chart-foot { display: block; }
   .chart-foot p + p { margin-top: 3px; }
+  .replay-transport, .replay-ledger { flex-direction: column; align-items: flex-start; gap: 7px; padding: 8px; }
+  .replay-button { min-height: 40px; }
 }
 @media (forced-colors: active) {
   .key, .cursor { border-color: CanvasText; }
