@@ -143,6 +143,7 @@ export type CreateWebglAdapterOpts = {
 export type WebglAdapterHandle = Adapter & {
     readonly host: ScriptHost;
     resize(width: number, height: number, dpr: number): void;
+    drawNow(): void;
 };
 
 // Renderer state held off the public handle (via the WeakMap below) so
@@ -590,6 +591,7 @@ export function createWebglAdapter(opts: CreateWebglAdapterOpts): WebglAdapterHa
     const handle: WebglAdapterHandle = Object.freeze({
         ...adapter,
         host,
+        drawNow: () => renderer?.drawNow(),
         resize(width: number, height: number, nextDpr: number) {
             if (glContext === undefined || width <= 0 || height <= 0) return;
             glContext.resize(width, height, nextDpr);
@@ -652,31 +654,40 @@ export async function runWebglLoop(
     handle: WebglAdapterHandle,
     opts: RunWebglLoopOpts = {},
 ): Promise<void> {
-    const state = HANDLE_STATE.get(handle);
     const interval = HANDLE_INTERVAL.get(handle);
-    if (state === undefined || interval === undefined) {
-        throw new Error("runWebglLoop: handle was not produced by createWebglAdapter");
-    }
-    const signal = opts.signal;
-    const aborted = (): boolean => signal?.aborted ?? false;
-    if (aborted()) return;
+    if (interval === undefined) throw new Error("runWebglLoop: invalid adapter");
+    if (opts.signal?.aborted) return;
     for await (const event of handle.candles({ interval })) {
-        if (aborted()) return;
-        if (!opts.replaceHistory) applyCandleEvent(state, event);
-        await handle.host.push(event);
-        if (aborted()) return;
-        // Yield once so an async worker host can complete its candle-event
-        // dispatch before the drain frame is processed. In-process hosts
-        // resolve `push` synchronously and the microtask flush is a no-op.
-        await new Promise<void>((r) => setTimeout(r, 0));
-        if (aborted()) return;
-        const emissions = await handle.host.drain();
-        if (aborted()) return;
-        if (opts.replaceHistory) {
-            if (event.kind !== "history" || !opts.replaceHistory(emissions)) return;
-            resetAdapterState(state);
-            applyCandleEvent(state, event);
-        }
-        handle.onEmissions(emissions);
+        await runWebglEvent(handle, event, opts);
+        if (opts.signal?.aborted) return;
     }
+}
+
+// The same ingestion path handles streamed candles and a manually stepped
+// replay. Validate after the worker settles, before changing renderer state.
+export async function runWebglEvent(
+    handle: WebglAdapterHandle,
+    event: CandleEvent,
+    opts: RunWebglLoopOpts & { prepareReplay?: (emissions: RunnerEmissions) => void } = {},
+): Promise<void> {
+    const state = HANDLE_STATE.get(handle);
+    if (state === undefined) throw new Error("runWebglEvent: invalid adapter");
+    const aborted = (): boolean => opts.signal?.aborted ?? false;
+    if (aborted()) return;
+    await handle.host.push(event);
+    if (aborted()) return;
+    // Let the worker dispatch the candle before processing the drain frame.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    if (aborted()) return;
+    const emissions = await handle.host.drain();
+    if (aborted()) return;
+    if (opts.replaceHistory) {
+        if (event.kind !== "history" || !opts.replaceHistory(emissions)) return;
+        resetAdapterState(state);
+    }
+    opts.prepareReplay?.(emissions);
+    if (opts.prepareReplay && event.kind === "close") state.view.reset();
+    applyCandleEvent(state, event);
+    handle.onEmissions(emissions);
+    if (opts.prepareReplay) handle.drawNow();
 }
