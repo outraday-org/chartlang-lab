@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { normalizeDailyCloses, SYNTHETIC_DAILY_CLOSES } from "./candle-fixture";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { MAX_IMPORT_BYTES, normalizeDailyCandles, SYNTHETIC_DAILY_CANDLES, type DailyCandle } from "./daily-ohlc";
 import { mountChart } from "./mount-chart";
 import { DEFAULT_FAST_LENGTH, FAST_LENGTHS, STUDY_TITLES, type FastLength, type StudyReadings } from "./study";
 import type { AxisRenderInfo } from "./vendor/webgl/axes";
@@ -11,17 +11,51 @@ const valueLabel = (value: number | null | undefined) => value == null ? "—" :
 const MARKS = ["close", "fast", "slow", "rsi"];
 
 function seriesResult(input: unknown) {
-  try { return { rows: normalizeDailyCloses(input), error: null }; }
+  try { return { rows: normalizeDailyCandles(input), error: null }; }
   catch (error) { return { rows: [], error: error instanceof Error ? error.message : "Invalid daily close series." }; }
 }
 
-export function App({ input = SYNTHETIC_DAILY_CLOSES }: { input?: unknown }) {
+export function App({ input = SYNTHETIC_DAILY_CANDLES }: { input?: unknown }) {
+  const [imported, setImported] = useState<{ id: number; rows: DailyCandle[] }>();
+  const [importError, setImportError] = useState<string>();
+  const request = useRef(0);
+  async function importFile(file: File) {
+    const id = request.current += 1;
+    setImportError(undefined);
+    try {
+      if (file.size > MAX_IMPORT_BYTES) throw new Error("Choose a JSON file smaller than 1 MB.");
+      const content = await file.text();
+      let parsed: unknown;
+      try { parsed = JSON.parse(content); } catch { throw new Error("This file is not valid JSON."); }
+      const rows = normalizeDailyCandles(parsed);
+      if (id === request.current) setImported({ id, rows });
+    } catch (error) {
+      if (id === request.current) setImportError(error instanceof Error ? error.message : "Unable to read the file.");
+    }
+  }
+  const sourceControls = <div className="source-controls">
+    <label className="source-import">Open local OHLC JSON<input type="file" accept=".json,application/json" onChange={(event) => {
+      const file = event.currentTarget.files?.[0];
+      event.currentTarget.value = "";
+      if (file) void importFile(file);
+    }} /></label>
+    {imported && <button type="button" onClick={() => {
+      request.current += 1;
+      setImported(undefined);
+      setImportError(undefined);
+    }}>Reset demo</button>}
+    {importError && <p role="alert">{importError}</p>}
+  </div>;
+  return <ChartView key={imported?.id ?? "demo"} input={imported?.rows ?? input} imported={Boolean(imported)} sourceControls={sourceControls} />;
+}
+
+function ChartView({ input, imported, sourceControls }: { input: unknown; imported: boolean; sourceControls: ReactNode }) {
   const { rows, error: dataError } = useMemo(() => seriesResult(input), [input]);
   const box = useRef<HTMLDivElement>(null);
   const mount = useRef<ReturnType<typeof mountChart> | null>(null);
   const [pickedLength, setPickedLength] = useState<FastLength>(DEFAULT_FAST_LENGTH);
   const [study, setStudy] = useState<{ readings: StudyReadings; length: FastLength }>();
-  const [selected, setSelected] = useState(116);
+  const [selected, setSelected] = useState(imported ? rows.length - 1 : 116);
   const [frame, setFrame] = useState<{ price: AxisRenderInfo; rsi: AxisRenderInfo }>();
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -66,7 +100,7 @@ export function App({ input = SYNTHETIC_DAILY_CLOSES }: { input?: unknown }) {
     <main className="lab">
       <header className="masthead">
         <div className="identity"><span className="emblem" aria-hidden="true"><i /><i /><i /></span><span>Chartlang <b>Lab</b></span></div>
-        <div className="mast-meta"><span className="study-id">STUDY 01</span><span className="simulated">Simulated data</span></div>
+        <div className="mast-meta"><span className="study-id">STUDY 01</span><span className="simulated">{imported ? "Private local data" : "Simulated data"}</span></div>
       </header>
       <section className="intro" aria-labelledby="study-title">
         <div><p className="kicker">INDICATOR STUDY / 01</p><h1 id="study-title">Trend &amp; momentum</h1><p className="dek">The same day can tell two stories.</p></div>
@@ -77,9 +111,10 @@ export function App({ input = SYNTHETIC_DAILY_CLOSES }: { input?: unknown }) {
           ))}
         </fieldset>
       </section>
-      <section className="chart" aria-label="Daily close, moving averages and RSI">
+      {sourceControls}
+      <section className="chart" aria-label="Daily OHLC candles, moving averages and RSI">
         <header className="chart-head">
-          <div><h2>Daily close</h2><p>Simulated index · points</p></div>
+          <div><h2>Daily candles</h2><p>{imported ? "Local JSON · original OHLC fields" : "Simulated OHLC · index points"}</p></div>
           <div className="range">{from && to && available ? <>{dateLabel(from)} – {dateLabel(to)}, {to.slice(0, 4)} <span>UTC</span></> : "No date range"}</div>
         </header>
         <div className="plot" tabIndex={0} aria-label="Explore dates with the left and right arrow keys" aria-describedby="chart-help"
@@ -114,7 +149,10 @@ export function App({ input = SYNTHETIC_DAILY_CLOSES }: { input?: unknown }) {
           {STUDY_TITLES.map((title, slot) => <div key={title} className="value"><span><i className={`key ${MARKS[slot]}`} aria-hidden="true" />{title === "Fast EMA" ? `EMA ${fast}` : title}</span><strong>{valueLabel(lastValue(title))}</strong></div>)}
         </div>
       </section>
-      <footer className="chart-foot"><p>{ready ? observation : "Synthetic daily closes, not market prices."}</p><p id="chart-help">Hover, tap or use ← → to inspect · Drag to pan · Scroll to zoom · Double-click to reset</p></footer>
+      <footer className="chart-foot">
+        {ready && <p className="ohlc-reading" aria-label="Selected candle prices">Open {valueLabel(rows[index]?.open)} · High {valueLabel(rows[index]?.high)} · Low {valueLabel(rows[index]?.low)} · Close {valueLabel(rows[index]?.close)}</p>}
+        <p>{ready ? observation : imported ? "Private local candle data." : "Synthetic candles, not market prices."}</p><p id="chart-help">Hover, tap or use ← → to inspect · Drag to pan · Scroll to zoom · Double-click to reset</p>
+      </footer>
       {ready && study && (
         <details className="observations"><summary>View daily observations</summary>
           <table><caption>Simulated closes and Chartlang indicator values. A dash denotes warm-up.</caption><thead><tr><th scope="col">UTC day</th>{STUDY_TITLES.map((title) => <th key={title} scope="col">{title === "Fast EMA" ? `EMA ${fast}` : title}</th>)}</tr></thead>

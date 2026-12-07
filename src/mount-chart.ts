@@ -2,7 +2,7 @@
 // Mount and worker asset conventions adapted from the upstream React starter.
 import { createWorkerHost, type HostCompiledScript } from "@invinite-org/chartlang-host-worker";
 import StudyWorker from "@invinite-org/chartlang-host-worker/worker-boot?worker";
-import type { DailyClose } from "./candle-fixture";
+import type { DailyCandle } from "./daily-ohlc";
 import { DEFAULT_FAST_LENGTH, historyFrom, readStudy, type FastLength, type StudyReadings } from "./study";
 import type { AxisRenderInfo } from "./vendor/webgl/axes";
 import { WEBGL_CAPABILITIES } from "./vendor/webgl/capabilities";
@@ -26,7 +26,7 @@ type MountOptions = {
   onError: (message: string) => void;
 };
 
-export function mountChart(container: HTMLElement, rows: readonly DailyClose[], opts: MountOptions) {
+export function mountChart(container: HTMLElement, rows: readonly DailyCandle[], opts: MountOptions) {
   const canvas = document.createElement("canvas");
   canvas.className = "chart-gl";
   canvas.setAttribute("aria-hidden", "true");
@@ -137,7 +137,6 @@ export function mountChart(container: HTMLElement, rows: readonly DailyClose[], 
       devicePixelRatio: window.devicePixelRatio || 1,
       initialVisibleBars: 120,
       palette: { ...DEFAULT_PALETTE, gridLine: "#26343b", candleWick: "#99a9b0" },
-      closeOnly: true,
       requireWebgl2: true,
       fixedYRanges: { rsi: [0, 100] },
       onRenderError: fail,

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { MessageChannel } from "node:worker_threads";
 import { compile } from "@invinite-org/chartlang-compiler";
 import { createWorkerBoot, createWorkerHost } from "@invinite-org/chartlang-host-worker";
-import { normalizeDailyCloses, SYNTHETIC_DAILY_CLOSES } from "./candle-fixture.ts";
+import { normalizeDailyCandles, SYNTHETIC_DAILY_CANDLES } from "./daily-ohlc.ts";
 import { historyFrom, readStudy, type FastLength } from "./study.ts";
 import { WEBGL_CAPABILITIES } from "./vendor/webgl/capabilities.ts";
 
@@ -32,7 +32,7 @@ test("one compiled study reloads only the fast EMA values on a real Chartlang ho
     resolveInputs: () => ({ fastLength: length }),
   });
   try {
-    const rows = normalizeDailyCloses(SYNTHETIC_DAILY_CLOSES);
+    const rows = normalizeDailyCandles(SYNTHETIC_DAILY_CANDLES);
     async function run(nextLength: FastLength) {
       length = nextLength;
       await host.load(compiled);
@@ -44,7 +44,7 @@ test("one compiled study reloads only the fast EMA values on a real Chartlang ho
     const { emissions, readings } = await run(20);
     assert.deepEqual(readings.Close, rows.map(({ close }) => close));
     assert.deepEqual([...new Set(emissions.plots.map(({ title, pane }) => `${title}:${pane}`))].sort(),
-      ["30:rsi", "70:rsi", "Close:overlay", "EMA 50:overlay", "Fast EMA:overlay", "RSI 14:rsi"]);
+      ["30:rsi", "70:rsi", "EMA 50:overlay", "Fast EMA:overlay", "RSI 14:rsi"]);
     assert.deepEqual([...new Set(emissions.plots.filter(({ style }) => style.kind === "horizontal-line").map(({ value }) => value))].sort(), [30, 70]);
     assert.equal(readings["RSI 14"][0], null);
     assert.ok(readings["RSI 14"].every((value) => value === null || (value >= 0 && value <= 100)));

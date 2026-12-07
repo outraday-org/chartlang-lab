@@ -19,6 +19,13 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 button { font: inherit; }
+.source-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.source-import, .source-controls button { border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); color: var(--ink); padding: 5px 9px; font-size: 12px; cursor: pointer; }
+.source-import { position: relative; }
+.source-import input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.source-import:focus-within, .source-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.source-controls [role="alert"] { flex-basis: 100%; color: #ffaba2; }
+.ohlc-reading { font-variant-numeric: tabular-nums; }
 p, h1, h2 { margin: 0; }
 .lab { max-width: 1540px; margin: auto; padding: 0 clamp(16px, 3.4vw, 52px) 24px; }
 .masthead, .identity, .mast-meta, .intro, .chart-head, .chart-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; }

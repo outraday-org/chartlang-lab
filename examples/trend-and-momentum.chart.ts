@@ -8,7 +8,6 @@ export default defineIndicator({
     overlay: true,
     inputs: { fastLength: input.int(20, { min: 10, max: 30, title: "Fast EMA length" }) },
     compute({ bar, inputs, ta, plot, hline }) {
-        plot(bar.close, { title: "Close", color: "#edf1ee", lineWidth: 2 });
         plot(ta.ema(bar.close, inputs.fastLength), { title: "Fast EMA", color: "#e76624", lineWidth: 2 });
         plot(ta.ema(bar.close, 50), { title: "EMA 50", color: "#00a888", lineWidth: 2, lineStyle: "dashed" });
         plot(ta.rsi(bar.close, 14), { title: "RSI 14", color: "#9887ef", lineWidth: 2, pane: "rsi" });
