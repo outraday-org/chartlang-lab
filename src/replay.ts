@@ -141,7 +141,10 @@ export function createCaseReplay(payload: CasePayload, context: ScreenContext, s
         if (seen.size !== added.length) fail("case-replay-missing-overlay");
         plots[title] = (previous?.plots[title] ?? []).concat(values);
       }
-      if (hit && offset === dIndex && plots["Rule level"][dIndex] !== hit.evidence.level) fail("case-replay-overlay-mismatch");
+      if (hit && offset === dIndex) {
+        const rsi = config.template.family === 4;
+        if (plots[rsi ? "RSI 14" : "Rule level"][dIndex] !== (rsi ? hit.evidence.value : hit.evidence.level)) fail("case-replay-overlay-mismatch");
+      }
       next = { rows: [...(previous?.rows ?? []), ...added], plots, signal: hit, signalIndex: hit ? dIndex : null,
         ended: offset + added.length === rows.length };
     });

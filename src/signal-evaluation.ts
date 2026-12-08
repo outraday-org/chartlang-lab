@@ -3,7 +3,7 @@ import type { HostCompiledScript } from "@invinite-org/chartlang-host-worker";
 import type { BarSlot, DailyBar, Session } from "./daily-data.ts";
 import { fail } from "./daily-data.ts";
 import { barFrom } from "./study.ts";
-import { checkedConfig, configDigest, hashText, type Direction, type ScreenConfig } from "./signal-catalog.ts";
+import { checkedConfig, configDigest, hashText, validEvidenceValues, type Direction, type ScreenConfig } from "./signal-catalog.ts";
 
 type FinalBar = DailyBar & { state: "final" };
 export type ScreenRow = FinalBar & { closeAt: string };
@@ -51,7 +51,7 @@ export function normalizeScreenStep(context: ScreenContext, rows: readonly Scree
   for (const { time: at, meta } of emissions.alerts) {
     const { direction, value, level, previous, previousLevel, gap, rvol, passes } = meta;
     if (at !== time || direction !== "up" && direction !== "down" || typeof passes !== "boolean" ||
-      ![value, level, previous, previousLevel].every(v => typeof v === "number" && Number.isFinite(v) && v > 0) ||
+      !validEvidenceValues(config, [value, level, previous, previousLevel]) ||
       (config.template.family === 3 ? typeof gap !== "number" || !Number.isFinite(gap) : gap !== null) ||
       (rvol !== null && (typeof rvol !== "number" || !Number.isFinite(rvol) || rvol < 0)) || volumeKnown && rvol === null) fail("invalid-screen-emission");
     const evidence = { value, level, previous, previousLevel, gap, rvol: volumeKnown ? rvol : null } as Evidence;
@@ -67,6 +67,9 @@ export async function makeScreenContext(config: ScreenConfig, datasetId: string,
   return { config: checked, configHash: await configDigest(checked), datasetId, listingId };
 }
 
+export type ScreenBundles = HostCompiledScript & { rsi?: HostCompiledScript };
+export const screenBundle = (config: ScreenConfig, bundles: ScreenBundles) => config.template.family === 4 ? bundles.rsi ?? fail("rsi-screen-bundle-missing") : bundles;
+
 export async function verifyScreenArtifact(config: ScreenConfig, compiled: HostCompiledScript) {
   if (await hashText(compiled.moduleSource) !== checkedConfig(config).artifact.moduleHash) fail("screen-artifact-drift");
 }
@@ -75,13 +78,14 @@ export type ScreenHost = { load(compiled: HostCompiledScript): Promise<void>; pu
   drain(): Promise<RunnerEmissions>; dispose(): void };
 
 export async function runScreen({ context, compiled, rows, evaluateFrom, host, datasetAfter }: {
-  context: ScreenContext; compiled: HostCompiledScript; rows: readonly ScreenRow[]; evaluateFrom: number; host: ScreenHost;
+  context: ScreenContext; compiled: ScreenBundles; rows: readonly ScreenRow[]; evaluateFrom: number; host: ScreenHost;
   datasetAfter?: { day: string; id: string };
 }) {
   try {
     if (!Number.isInteger(evaluateFrom) || evaluateFrom < 0 || evaluateFrom >= rows.length || rows.some((row, i) => row.state !== "final" || i > 0 && row.day <= rows[i - 1].day)) fail("invalid-screen-window");
-    await verifyScreenArtifact(context.config, compiled);
-    await host.load(compiled);
+    const bundle = screenBundle(context.config, compiled);
+    await verifyScreenArtifact(context.config, bundle);
+    await host.load(bundle);
     if (evaluateFrom) {
       await host.push(screenHistory(rows.slice(0, evaluateFrom)));
       ensureClean(await host.drain());

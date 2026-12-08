@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { canonicalJson, fail } from "../src/daily-data.ts";
 import { selectedSource } from "../src/case-media.ts";
-import { SCREEN_SOURCE } from "../src/signal-catalog.ts";
+import { screenSource } from "../src/signal-catalog.ts";
 import { validateCase } from "../src/scanner-case.ts";
 import { authorizeCase, evaluateDisplayRights } from "./case-permissions.mjs";
 import { casesRoot } from "./select-scanner-case.mjs";
@@ -59,7 +59,7 @@ export async function publishCapture(root, name, build) {
   }
 }
 
-export async function readCaptureSource(config, filename = join(repo, SCREEN_SOURCE)) {
+export async function readCaptureSource(config, filename = join(repo, screenSource(config))) {
   const bytes = await readFile(filename);
   const sourceHash = textDigest(bytes);
   if (sourceHash !== config.artifact.sourceHash) fail("capture-source-hash-mismatch");
@@ -107,7 +107,7 @@ export async function captureCase(record, {
     await mkdir(frames, { mode: 0o700 });
     const captured = [];
     let code;
-    const browser = await renderCase({ record, plan, profile, compiled: bundle, ...source,
+    const browser = await renderCase({ record, plan, profile, compiled: bundle, showAttribution: intended.audience === "public", ...source,
       async onChart({ image, evidence, regions }) {
         const sample = join(frames, `shot-${captured.length}.png`);
         await writeFile(sample, image, { mode: 0o600 });

@@ -69,9 +69,23 @@ To verify the walkthrough in an isolated browser, run `pnpm dev --port 4179 --st
 
 ## Scanner simulation
 
+Prefer built-in Chartlang indicators and crossing primitives when they match the strategy definition. If a custom formula changes smoothing or history dependence, name the variant and keep its inputs, baseline and results distinct. For example, the gap replay below uses **simple ATR(14)**, not Chartlang’s Wilder-smoothed `ta.atr(14)`. Do not reuse simple-ATR results for a Wilder variant.
+
+The scanner has twelve directional templates. `rsi-14-up` is a long signal when RSI moves from at or below 30 to above 30; `rsi-14-down` is a short signal when RSI moves from at or above 70 to below 70. Remaining in a zone is not a new signal. These templates use [Cutler RSI(14)](examples/templates/daily-rsi-v1.chart.ts), based on the last 14 price changes (flat window = 50), so the scan and replay agree regardless of how much earlier history is loaded. The chart draws RSI in a separate 0–100 pane. RSI uses the same next-open and opposite-event/time-limit rules below.
+
 The standalone backtest starts with model USD 10,000, no positions, and exactly 252 scheduled sessions through the selected signal date, plus earlier rule warm-up. It uses the same confirmed Chartlang events as the scan. Enter long or short on a qualifying close; exit on the opposite base event or the tenth session held. Both fill only at the immediately following scheduled open. A missing execution bar stops the simulation; a new signal at the final close is pending, not a fill.
 
 Model v1 uses integer shares, 5 bps adverse slippage and 5 bps fees on each fill, and 3% annualized actual/365 short borrow on prior close liability. Short proceeds are restricted; real short losses can exceed initial equity, and the model does not establish borrow or execution feasibility. Results are split-only USD price return without dividends or interest. The same-window buy-and-hold reference is frictionless and unlevered. Historical forward replay, when explicitly selected before opening its later data, is reported separately from the fixed baseline. This is a case study, not validation of performance.
+
+### Compare gap exits
+
+Select the same confirmed signal with `pnpm scanner-case --scan <ledger-id> --signal <event-id> --mode current --reason '<fixed comparison rationale>' --exit-policy compare` (add `--rights` for real data). This freezes three cases on the same window and reports net USD, return, drawdown and closed trades. The three individual choices are `opposite-or-time` (default exit policy), `atr-1r` and `atr-2r` (gap templates only). These are in-sample comparisons, not evidence that the winner is optimal or likely to win out of sample. Non-gap templates continue to use their existing exits.
+
+Add `--gap-trade fade` to test long after a gap-down signal, or short after a gap-up. The signal itself and entry filter remain the same; the trade side, stop/target placement and costs are recalculated. Compare both directions and all preset exits when selecting a result for coverage. Label the best result **best in this sample**, not an out-of-sample result.
+
+New gap cases, including all three comparison arms, only enter when the next regular session’s raw open is within the signal candle’s inclusive low–high range. Otherwise the intent is canceled, even if price moves back inside later. This decision never uses the next candle’s high, low or close. Older frozen cases retain their original entry rule.
+
+For both ATR variants, risk distance is the mean of the last 14 true ranges through the **signal close**, fixed at one ATR. The entry fills at the next open; stop and target are placed one and one/two risk distances from that modeled entry. Brackets are active on the entry day. Stop hits use adverse slippage and fill at the worse open if price gaps past the stop. Target fills are at the limit, without credit for favorable opening gaps. All fills pay the same fee. If neither level is crossed at the open and one daily candle touches both, stop wins because intraday order is unknown. A remaining position is closed at the next open after ten held sessions, before checking that day's range. A signal on the cutoff remains pending.
 
 ### Record a local case
 
@@ -83,7 +97,7 @@ This explicit synthetic selection starts an isolated loopback Lab and records it
 
 The local prerequisites are Chrome with WebGL2 and FFmpeg with `libx264` and FFprobe on `PATH` (`CHROME_BIN`, `FFMPEG_BIN`, and `FFPROBE_BIN` override them). The compact and `--profile regular` presets use 360×1080 and 720×1740 CSS px respectively at 2×. `--width` and `--height` set a fixed viewport within 360–720 and 720–2000 CSS px; pick a taller viewport if a forward panel would clip. The code still fits its excerpt independently. The MP4 uses H.264/yuv420p at 24 fps and a 1/24000 timebase. FFprobe verifies the stream, and the runner decodes frames around the reveal to check labels, candle pixels, marker and still parity before finalizing. `--out <directory>` changes the local output root. A failed attempt leaves no final output; after a hard interruption, confirm the runner stopped before clearing its empty lock or hidden staging directory.
 
-For real data, both `--use private` and `--use public` require an explicit private output directory outside this repository, applicable `--rights` (and `--forward-rights` for an extension), and operator-confirmed `--approvals` and `--confirm-display`. Supply the exact `--channel`, `--territory`, and `--purpose` (defaults describe local case review only). Approval is checked for each disclosure type before the browser opens and again before finalizing; public output cannot use a partial case. An approval does not cause or authorize automatic posting.
+For real data, both `--use private` and `--use public` require an explicit private output directory outside this repository, applicable `--rights` (and `--forward-rights` for an extension), and operator-confirmed `--approvals` and `--confirm-display`. Supply the exact `--channel`, `--territory`, and `--purpose` (defaults describe local case review only). Approval is checked for each disclosure type before the browser opens and again before finalizing; public output cannot use a partial case. Private capture pixels omit the feed name; the case, manifest linkage and rights checks still retain provenance. Public capture retains attribution and does not authorize automatic posting.
 
 ## Task workflow
 

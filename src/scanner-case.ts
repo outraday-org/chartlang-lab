@@ -1,9 +1,9 @@
-import { backtestWindow, simulateBacktest, type BacktestResult } from "./backtest.ts";
+import { backtestWindow, simulateBacktest, storedBacktestOptions, type BacktestResult } from "./backtest.ts";
 import { canonicalJson, fail, identifier, instant, normalizeSeries, type BarSlot, type DailySnapshot, type Session } from "./daily-data.ts";
 import { isDayKey } from "./candle-fixture.ts";
 import type { ScanLedger } from "./daily-scan.ts";
 import { scannerFixture } from "./scanner-fixture.ts";
-import { checkedConfig, configDigest, hashText, type ScreenConfig } from "./signal-catalog.ts";
+import { checkedConfig, configDigest, hashText, validEvidenceValues, type ScreenConfig } from "./signal-catalog.ts";
 import { normalizeManifest } from "./daily-data.ts";
 import type { ScreenEvent } from "./signal-evaluation.ts";
 
@@ -140,13 +140,13 @@ export async function validateCase(input: unknown): Promise<Envelope<CasePayload
     if (!days.has(e.day) || byDay.has(e.day) || e.datasetId !== datasetId || e.listingId !== listingId ||
       e.configHash !== p.signal.configHash || e.templateId !== config.template.id || e.version !== config.template.version ||
       (e.direction !== "up" && e.direction !== "down") || e.id !== [datasetId, listingId, e.day, e.configHash, e.direction].join(":") ||
-      typeof e.hit !== "boolean" || !e.evidence || ![e.evidence.value, e.evidence.level, e.evidence.previous, e.evidence.previousLevel].every(v => Number.isFinite(v) && v > 0) ||
+      typeof e.hit !== "boolean" || !e.evidence || !validEvidenceValues(config, [e.evidence.value, e.evidence.level, e.evidence.previous, e.evidence.previousLevel]) ||
       (config.template.family === 3 ? !Number.isFinite(e.evidence.gap) : e.evidence.gap !== null) ||
       (e.evidence.rvol !== null && (!Number.isFinite(e.evidence.rvol) || e.evidence.rvol < 0))) fail("invalid-case-event-ledger");
     byDay.set(e.day, [e]);
   }
   const steps = bars.slice(window.warmup.length).map(b => ({ day: b.day, eligibility: "eligible" as const, events: byDay.get(b.day) ?? [] }));
-  if (canonicalJson(simulateBacktest({ config, bars, sessions, steps, d, h })) !== canonicalJson(p.simulation)) fail("case-backtest-mismatch");
+  if (canonicalJson(simulateBacktest({ config, bars, sessions, steps, d, h, ...storedBacktestOptions(p.simulation.model) })) !== canonicalJson(p.simulation)) fail("case-backtest-mismatch");
   if (p.source.kind === "synthetic") {
     if (p.scope !== "fixture" || p.rightsRef !== null || !isVerifiedFixtureCase(p)) fail("unverified-synthetic-provenance");
   } else {

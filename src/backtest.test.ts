@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { evaluateBacktest } from "../scripts/backtest-case.mjs";
 import { fixtureSnapshot } from "../scripts/daily-input.mjs";
 import { digest } from "../scripts/local-records.mjs";
-import { backtestWindow, simulateBacktest } from "./backtest.ts";
+import { backtestWindow, bracketTrigger, simulateBacktest } from "./backtest.ts";
 import { FIXTURE_DAY } from "./scanner-fixture.ts";
 import { resolveConfig, type Direction } from "./signal-catalog.ts";
 import type { ScreenStep } from "./signal-evaluation.ts";
@@ -114,4 +114,88 @@ test("D cutoff marks positions and remains unchanged by explicit forward evaluat
   assert.equal(exact.baseline.orders.length, 1);
   assert.equal(exact.baseline.orders[0].status, "pending");
   assert.deepEqual(exact.baseline.events.filter(e => e.hit).map(e => e.day), [d]);
+});
+
+
+test("gap brackets resolve ambiguous bars conservatively and honor gap opens", () => {
+  const long = { stop: 95, target: 105 }, short = { stop: 105, target: 95 };
+  const both = { open: 100, low: 93, high: 107 };
+  assert.deepEqual(bracketTrigger("long", long, both, true), { reason: "stop-loss", price: 95, atOpen: false });
+  assert.deepEqual(bracketTrigger("short", short, both, true), { reason: "stop-loss", price: 105, atOpen: false });
+  assert.deepEqual(bracketTrigger("short", short, { open: 110, low: 91, high: 113 }, false), { reason: "stop-loss", price: 110, atOpen: true });
+  assert.deepEqual(bracketTrigger("short", short, { open: 92, low: 91, high: 110 }, false), { reason: "take-profit", price: 95, atOpen: true });
+  assert.equal(bracketTrigger("long", long, { open: 100, low: 96, high: 104 }, false), null);
+});
+
+test("gap comparison binds ATR at signal close, preserves a pending D and keeps v1 available", () => {
+  const signalDay = "2026-04-16", entryDay = "2026-04-17";
+  const fixture = scenario("down", { [signalDay]: "down", [d]: "down" }, {});
+  assert.throws(() => simulateBacktest({ ...fixture, exitPolicy: "atr-1r" }), /unsupported-backtest-exit-policy/);
+  const input = { ...fixture, config: resolveConfig("gap-down"), bars: fixture.bars.map(bar => {
+    if (bar.state !== "final" || bar.day < "2026-03-26" || bar.day > entryDay) return bar;
+    return { ...bar, open: 100, high: bar.day === entryDay ? 101 : 105, low: bar.day === entryDay ? 93 : 95, close: 100 };
+  }) };
+  const one = simulateBacktest({ ...input, exitPolicy: "atr-1r" });
+  const two = simulateBacktest({ ...input, exitPolicy: "atr-2r" });
+  const legacy = simulateBacktest(input);
+  assert.equal(one.model.version, 2);
+  assert.equal(legacy.model.version, 1);
+  const a = one.baseline.rows.find(r => r.day === entryDay)?.position;
+  const b = two.baseline.rows.find(r => r.day === entryDay)?.position;
+  assert.ok(a?.bracket && b?.bracket);
+  near(a.bracket.stop - a.entryPrice, 10);
+  near(a.entryPrice - a.bracket.target, 10);
+  near(b.entryPrice - b.bracket.target, 20);
+  assert.equal(one.baseline.orders[0].reason, "signal");
+  const lastOnly = simulateBacktest({ ...input, steps: input.steps.filter(step => step.day !== signalDay).concat({ day: signalDay, eligibility: "eligible", events: [] }), exitPolicy: "atr-1r" });
+  assert.equal(lastOnly.baseline.pending?.day, d);
+  assert.equal(lastOnly.baseline.orders.at(-1)?.status, "pending");
+  assert.equal(lastOnly.baseline.endEquity, 10_000);
+});
+
+
+test("gap entry uses only the next raw open and the signal candle’s inclusive range", () => {
+  const signalDay = "2026-04-16", entryDay = "2026-04-17";
+  for (const direction of ["up", "down"] as const) {
+    for (const open of [94.99, 95, 105, 105.01]) {
+      const fixture = scenario(direction, { [signalDay]: direction }, {});
+      const bars = fixture.bars.map(bar => {
+        if (bar.state !== "final") return bar;
+        if (bar.day === signalDay) return { ...bar, open: 100, close: 100, low: 95, high: 105 };
+        // Both extremes are outside the signal range. They are unknown when the entry decision is made.
+        if (bar.day === entryDay) return { ...bar, open, close: 110, low: 90, high: 111 };
+        return bar;
+      });
+      const model = simulateBacktest({ ...fixture, bars, config: resolveConfig(`gap-${direction}`), gapEntry: "inside-signal-range" });
+      const entry = model.baseline.orders.find(order => order.action === "entry");
+      assert.equal(model.model.version, 3);
+      if (open >= 95 && open <= 105) {
+        assert.equal(entry?.status, "filled");
+        if (entry?.status === "filled") assert.equal(entry.fill.day, entryDay);
+      } else {
+        assert.equal(entry?.status, "dropped");
+        if (entry?.status === "dropped") assert.deepEqual(entry.entryCheck, { day: entryDay, open, low: 95, high: 105 });
+        assert.equal(model.baseline.closedTrades, 0);
+      }
+    }
+  }
+});
+
+
+test("gap fade reverses positions, not signal eligibility or entry checks", () => {
+  const signalDay = "2026-04-16", entryDay = "2026-04-17";
+  for (const direction of ["up", "down"] as const) {
+    const fixture = scenario(direction, { [signalDay]: direction }, {});
+    const config = resolveConfig(`gap-${direction}`);
+    const opposite = simulateBacktest({ ...fixture, config, gapEntry: "inside-signal-range", gapTrade: "fade" });
+    const continuation = simulateBacktest({ ...fixture, config, gapEntry: "inside-signal-range" });
+    assert.equal(opposite.model.version, 4);
+    assert.deepEqual(opposite.baseline.events, continuation.baseline.events);
+    const fade = opposite.baseline.rows.find(r => r.day === entryDay)?.position;
+    const follow = continuation.baseline.rows.find(r => r.day === entryDay)?.position;
+    assert.equal(fade?.side, direction === "down" ? "long" : "short");
+    assert.equal(follow?.side, direction === "down" ? "short" : "long");
+    assert.notEqual(fade?.entryPrice, follow?.entryPrice);
+    assert.throws(() => simulateBacktest({ ...fixture, config, gapTrade: "fade" }), /unsupported-gap-trade-policy/);
+  }
 });

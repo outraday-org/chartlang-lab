@@ -4,7 +4,7 @@ import { isFinal, makeScreenContext, runScreen, screenRow } from "../src/signal-
 import { compileScreens, loopbackHost } from "./screen-host.mjs";
 
 // Standalone path: receives one frozen listing, no scan rank or renderer.
-export async function evaluateBacktest({ config, datasetId, listingId, sessions, bars, d, h, compiled, forwardDatasetId }) {
+export async function evaluateBacktest({ config, datasetId, listingId, sessions, bars, d, h, compiled, forwardDatasetId, exitPolicy, gapEntry, gapTrade }) {
   const window = backtestWindow(config, sessions, d, h);
   const slots = new Map(bars.filter(b => b.day <= (h ?? d)).map(b => [b.day, b]));
   const rows = [];
@@ -18,5 +18,5 @@ export async function evaluateBacktest({ config, datasetId, listingId, sessions,
   const steps = rows.length > window.warmup.length
     ? await runScreen({ context, compiled: bundle, rows, evaluateFrom: window.warmup.length, host: loopbackHost(() => config.inputs),
       datasetAfter: forwardDatasetId ? { day: d, id: forwardDatasetId } : undefined }) : [];
-  return simulateBacktest({ config, sessions, bars, steps, d, h });
+  return simulateBacktest({ config, sessions, bars, steps, d, h, exitPolicy, gapEntry, gapTrade });
 }

@@ -4,6 +4,10 @@ export const SCREEN_SOURCE = "examples/templates/daily-screens-v1.chart.ts";
 export const SCREEN_ARTIFACT = Object.freeze({ sourceHash: "a4a959a93724597cc2e2a4e5773bb67c3dcacb1d5f3ee3b3c2a74c7f63401eb5",
   moduleHash: "41c32fe90796284481b78525da690d41801436031a2b330318863ea7e42212ac",
   compiler: "1.16.1", core: "1.15.0", runtime: "1.15.0", host: "1.7.1", apiVersion: 1 });
+export const RSI_SOURCE = "examples/templates/daily-rsi-v1.chart.ts";
+export const RSI_ARTIFACT = Object.freeze({ ...SCREEN_ARTIFACT,
+  sourceHash: "019e318e0ae3e81f567e549a6e3dec6b2647a894aecdbdd4e30a1cda103bc2fb",
+  moduleHash: "f9c28fde9c2cd4b1f413e513b12fe14a75718673f94d2cb5aa8426db748a7fc1" });
 export type Direction = "up" | "down";
 
 const families = [
@@ -12,18 +16,19 @@ const families = [
   { id: "sma-20-50", label: "20/50 SMA cross", family: 2, length: 20, slow: 50, coverage: 51 },
   { id: "sma-50-200", label: "50/200 SMA cross", family: 2, length: 50, slow: 200, coverage: 201 },
   { id: "gap", label: "2% gap continuation", family: 3, length: 20, slow: 50, coverage: 2 },
+  { id: "rsi-14", label: "RSI 14", family: 4, length: 14, slow: 50, coverage: 16 },
 ] as const;
 
 export const CATALOG = Object.freeze(families.flatMap(({ id, label, family, length, slow, coverage }) => (["up", "down"] as const).map(direction =>
   Object.freeze({ id: `${id}-${direction}`, version: 1 as const, family, length, slow, coverage, direction,
-    label: family === 1 ? `${label} ${direction === "up" ? "upside breakout" : "downside breakdown"}` : `${label} ${direction}` }))));
+    label: family === 1 ? `${label} ${direction === "up" ? "upside breakout" : "downside breakdown"}` : family === 4 ? `${label} ${direction === "up" ? "oversold exit" : "overbought exit"}` : `${label} ${direction}` }))));
 export const GOLDEN_TEMPLATE = "channel-20-up";
 
 export function resolveConfig(templateId: string, rvol = false) {
   const template = CATALOG.find(entry => entry.id === templateId);
   if (!template || typeof rvol !== "boolean") fail("unknown-template-or-modifier");
-  const inputs = { family: template.family, length: template.length, slow: template.slow, down: template.direction === "down", useRvol: rvol };
-  return { template, rvol, inputs, key: `${template.id}@${template.version}${rvol ? "+rvol20-v1" : ""}`, artifact: SCREEN_ARTIFACT };
+  const inputs = template.family === 4 ? { useRvol: rvol } : { family: template.family, length: template.length, slow: template.slow, down: template.direction === "down", useRvol: rvol };
+  return { template, rvol, inputs, key: `${template.id}@${template.version}${rvol ? "+rvol20-v1" : ""}`, artifact: template.family === 4 ? RSI_ARTIFACT : SCREEN_ARTIFACT };
 }
 export type ScreenConfig = ReturnType<typeof resolveConfig>;
 
@@ -40,4 +45,7 @@ export async function hashText(value: string) {
 }
 export const configDigest = (config: ScreenConfig) => hashText(canonicalJson(checkedConfig(config)));
 export const requiredBars = (config: ScreenConfig) => Math.max(config.template.coverage, config.rvol ? 21 : 0);
-export const ruleOverlay = (config: ScreenConfig) => config.template.family === 2 ? ["Rule level", "Fast SMA"] : ["Rule level"];
+export const ruleOverlay = (config: ScreenConfig) => config.template.family === 2 ? ["Rule level", "Fast SMA"] : config.template.family === 4 ? ["RSI 14"] : ["Rule level"];
+export const screenSource = (config: ScreenConfig) => config.template.family === 4 ? RSI_SOURCE : SCREEN_SOURCE;
+export const validEvidenceValues = (config: ScreenConfig, values: readonly unknown[]) => values.every(value =>
+  typeof value === "number" && Number.isFinite(value) && (config.template.family === 4 ? value >= 0 && value <= 100 : value > 0));

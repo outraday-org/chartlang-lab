@@ -19,7 +19,7 @@ async function evalRows(id: string, rows: ScreenRow[], rvol = false, evaluateFro
 }
 
 test("real Chartlang compiler/host emits typed confirmed edges for ten variants", async () => {
-  for (const t of CATALOG) {
+  for (const t of CATALOG.filter(template => template.family !== 4)) {
     const up = t.direction === "up";
     const rows = rowsOf(t.coverage - 1);
     rows.push(t.family === 3 ? row(up ? 104 : 96, rows.length, { open: up ? 102 : 98, low: up ? 102 : 96, high: up ? 104 : 98 })
@@ -32,6 +32,28 @@ test("real Chartlang compiler/host emits typed confirmed edges for ten variants"
     assert.ok(event.hit, t.id);
     assert.equal(event.evidence.level === 100, t.family !== 2, t.id);
     assert.equal(event.evidence.previousLevel, 100, t.id);
+  }
+});
+
+test("RSI exits are single confirmed edges with bounded scan/replay parity", async () => {
+  for (const [direction, sign, threshold, extreme] of [["up", -1, 30, 0], ["down", 1, 70, 100]] as const) {
+    const id = `rsi-14-${direction}`;
+    const zone = Array.from({ length: 15 }, (_, i) => row(100 + sign * i, i + 25));
+    const last = zone.at(-1)!.close;
+    const exit = row(last - sign * 7, 40);
+    const next = row(exit.close, 41);
+    assert.deepEqual((await evalRows(id, zone)).at(-1)?.events, []);
+    const scanRows = [...rowsOf(25, 50), ...zone, exit].slice(-21);
+    const [scan] = await evalRows(id, scanRows);
+    const [minimumWindow] = await evalRows(id, [...zone, exit]);
+    assert.equal(minimumWindow.events[0].evidence.value, scan.events[0].evidence.value);
+    const [replay, repeat] = await evalRows(id, [...rowsOf(25, 50), ...zone, exit, next], false, 40);
+    assert.deepEqual(replay, scan);
+    assert.equal(scan.events.length, 1);
+    assert.equal(scan.events[0].hit, true);
+    assert.equal(scan.events[0].evidence.level, threshold);
+    assert.equal(scan.events[0].evidence.previous, extreme);
+    assert.deepEqual(repeat.events, []);
   }
 });
 

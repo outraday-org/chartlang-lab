@@ -6,7 +6,7 @@ import { MAX_SCANNER_IMPORT, readScannerBundle, type ScannerBundle } from "./sca
 import type { CasePayload, Envelope } from "./scanner-case";
 import { GOLDEN_TEMPLATE, ruleOverlay } from "./signal-catalog";
 import type { AxisRenderInfo } from "./vendor/webgl/axes";
-import type { BacktestResult } from "./backtest";
+import { tradeSide, type BacktestResult } from "./backtest";
 import { selectedSource, sourceFile, type SourceExcerpt } from "./case-media";
 
 const BASE = import.meta.env.BASE_URL;
@@ -149,6 +149,7 @@ const localhost = () => ["localhost", "127.0.0.1", "[::1]"].includes(location.ho
 function CaseView({ record, onBack }: { record: Envelope<CasePayload>; onBack: () => void }) {
   const p = record.payload;
   const capture = localhost() && new URLSearchParams(location.search).get("capture") === "1";
+  const showAttribution = !capture || new URLSearchParams(location.search).get("attribution") !== "0";
   const [excerpt, setExcerpt] = useState<SourceExcerpt[]>();
   const heading = useRef<HTMLHeadingElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -255,18 +256,20 @@ function CaseView({ record, onBack }: { record: Envelope<CasePayload>; onBack: (
   const x = (index: number) => frame ? frame.cssRect.x + (index - frame.window.xMin) / (frame.window.xMax - frame.window.xMin) * frame.cssRect.width : 0;
   const y = (value: number) => frame ? frame.cssRect.y + (frame.window.yMax - value) / (frame.window.yMax - frame.window.yMin) * frame.cssRect.height : 0;
   const direction = p.config.template.direction === "up" ? "Upside" : "Downside";
+  const fade = "gapTrade" in p.simulation.model ? p.simulation.model.gapTrade : undefined;
+  const side = tradeSide(p.config.template.direction, fade);
   const mode = p.selection.mode === "historical" ? "Historical forward replay" : "Current case · D only";
-  const plotTitles = ruleOverlay(p.config);
+  const plotTitles = p.config.template.family === 3 ? [] : ruleOverlay(p.config);
   const status = error ? "Replay stopped." : !day || !painted || pending ? "Preparing confirmed candles…" :
     snapshot?.ended ? `Replay complete at ${day}.` : isPlaying ? "Playing confirmed sessions…" : `Paused after the ${day} close.`;
-  if (excerpt) return <CaseSource payload={p} caseId={record.id} excerpt={excerpt} mode={mode} direction={direction} onBack={onBack} />;
+  if (excerpt) return <CaseSource payload={p} caseId={record.id} excerpt={excerpt} mode={mode} direction={direction} showAttribution={showAttribution} onBack={onBack} />;
   return <main className={`lab scanner case-surface${capture ? " case-media" : ""}`} data-media-case={capture ? record.id : undefined}>
     <Masthead label={p.source.kind === "synthetic" ? "Synthetic" : capture ? "Simulation" : "Private local data"} action="Scanner" onBack={onBack} />
     <div className="intro scanner-heading"><div><h1 ref={heading} tabIndex={-1}>{p.listing.symbol}</h1>
-      <p className="dek">{p.config.template.label} v{p.config.template.version}{p.config.rvol ? " + RVOL" : ""} / {direction}</p></div></div>
-    <p className="case-context">{mode} / Target close <time dateTime={p.signal.day}>{p.signal.day}</time> / {p.source.attribution}
+      <p className="dek">{p.config.template.label} v{p.config.template.version}{p.config.rvol ? " + RVOL" : ""} / {direction}{fade && ` signal · ${side} trade`}</p></div></div>
+    <p className="case-context">{mode} / Target close <time dateTime={p.signal.day}>{p.signal.day}</time>{showAttribution && ` / ${p.source.attribution}`}
       {p.scanStatus !== "complete" && <strong> / Partial scan</strong>}</p>
-    {capture && <p className="media-window">{provenanceLabel(p)} · {p.simulation.baseline.start} to {p.simulation.h ?? p.signal.day}</p>}
+    {capture && <p className="media-window">{provenanceLabel(p, showAttribution)} · {p.simulation.baseline.start} to {p.simulation.h ?? p.signal.day}</p>}
     <section className="replay-panel" aria-label="Case replay controls"><div className="replay-transport">
       <p className="replay-status" role="status">{status}</p>
       <ReplayActions speed={speed} onSpeed={setSpeed} isPlaying={isPlaying} canStep={canStep && painted} pending={pending}
@@ -306,7 +309,7 @@ function CaseView({ record, onBack }: { record: Envelope<CasePayload>; onBack: (
     </section>
     {displayed && <section data-case-stats="baseline" className="case-stats" aria-label="Through-signal simulation">
       <ModelSummary title="Through signal date" slice={p.simulation.baseline} />
-      <p>Model v1: USD 10,000 start, 5 bps adverse slippage and 5 bps fees per fill, integer shares, next scheduled open. Price-only, no dividends. {p.config.template.direction === "down" && "Short borrow: 3% actual/365 assumed; losses can exceed starting equity. "}Hold at most ten sessions; not a live execution estimate.</p>
+      <p>Model v{p.simulation.model.version}: USD 10,000 start, 5 bps adverse slippage on market fills, 5 bps fees per fill, integer shares, entry at next scheduled open. Price-only, no dividends. {"gapEntry" in p.simulation.model && "Gap entry requires the next open to be within the signal candle’s high–low range. "}{"exitPolicy" in p.simulation.model && ` Stop: 1 ATR(14); target: ${p.simulation.model.targetR}R. Stop first if both levels are touched.`} {side === "short" && "Short borrow: 3% actual/365 assumed; losses can exceed starting equity. "}Hold at most ten sessions; not a live execution estimate. Hypothetical backtest. Not investment advice.</p>
     </section>}
     {displayed && p.simulation.forward && day === p.simulation.h && <section data-case-stats="forward" className="case-stats" aria-label="Historical forward simulation">
       <ModelSummary title="Historical forward slice" slice={p.simulation.forward} />
@@ -320,19 +323,19 @@ function CaseView({ record, onBack }: { record: Envelope<CasePayload>; onBack: (
   </main>;
 }
 
-const provenanceLabel = (p: CasePayload) => p.source.kind === "synthetic" ? "Synthetic" : `Simulated backtest – ${p.source.attribution}`;
+const provenanceLabel = (p: CasePayload, showAttribution: boolean) => p.source.kind === "synthetic" ? "Synthetic" : `Simulated backtest${showAttribution ? ` – ${p.source.attribution}` : ""}`;
 
-function CaseSource({ payload: p, caseId, excerpt, mode, direction, onBack }: { payload: CasePayload; caseId: string; excerpt: SourceExcerpt[];
-  mode: string; direction: string; onBack: () => void;
+function CaseSource({ payload: p, caseId, excerpt, mode, direction, showAttribution, onBack }: { payload: CasePayload; caseId: string; excerpt: SourceExcerpt[];
+  mode: string; direction: string; showAttribution: boolean; onBack: () => void;
 }) {
   return <main className="lab scanner case-media case-source" data-media-source={caseId}>
     <Masthead label={p.source.kind === "synthetic" ? "Synthetic" : "Simulation"} action="Scanner" onBack={onBack} />
     <div className="intro scanner-heading"><div><h1>{p.listing.symbol}</h1>
       <p className="dek">{p.config.template.label} v{p.config.template.version} / {direction}</p></div></div>
-    <p className="case-context">{mode} / Signal session <time dateTime={p.signal.day}>{p.signal.day}</time> / {p.source.attribution}</p>
-    <p className="media-window">{provenanceLabel(p)} · {p.simulation.baseline.start} to {p.simulation.h ?? p.signal.day} · USD price-only basis</p>
+    <p className="case-context">{mode} / Signal session <time dateTime={p.signal.day}>{p.signal.day}</time>{showAttribution && ` / ${p.source.attribution}`}</p>
+    <p className="media-window">{provenanceLabel(p, showAttribution)} · {p.simulation.baseline.start} to {p.simulation.h ?? p.signal.day} · USD price-only basis</p>
     <section className="case-source-sheet" aria-label="Selected Chartlang source excerpt">
-      <h2>{sourceFile}</h2>
+      <h2>{sourceFile(p.config)}</h2>
       <p className="case-inputs"><strong>Resolved inputs</strong> {Object.entries(p.config.inputs).map(([key, value]) => `${key}: ${value}`).join(" / ")}</p>
       {excerpt.map(({ from, through, lines }) => <section key={from} className="source-excerpt" aria-label={`Excerpt, lines ${from} to ${through}`}>
         <h3>Excerpt, lines {from}–{through}</h3>
@@ -343,6 +346,7 @@ function CaseSource({ payload: p, caseId, excerpt, mode, direction, onBack }: { 
 }
 
 function signalText(p: CasePayload, value: number, level: number) {
+  if (p.config.template.family === 4) return `RSI 14 ${number(value)} crossed ${p.signal.direction === "up" ? "above" : "below"} ${number(level)}`;
   const operand = p.config.template.family === 2 ? "Fast SMA" : "Close";
   const comparison = p.config.template.family === 3 ? "versus prior close" : p.signal.direction === "up" ? "above" : "below";
   const gap = p.signal.evidence.gap;

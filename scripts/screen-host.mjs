@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { compile } from "@invinite-org/chartlang-compiler";
 import { createWorkerBoot, createWorkerHost } from "@invinite-org/chartlang-host-worker";
 import { WEBGL_CAPABILITIES } from "../src/vendor/webgl/capabilities.ts";
-import { SCREEN_ARTIFACT, SCREEN_SOURCE } from "../src/signal-catalog.ts";
+import { RSI_ARTIFACT, RSI_SOURCE, SCREEN_ARTIFACT, SCREEN_SOURCE } from "../src/signal-catalog.ts";
 import { fail } from "../src/daily-data.ts";
 import { textDigest } from "./local-records.mjs";
 
@@ -26,9 +26,13 @@ export async function compileScreens() {
     const path = new URL("../package.json", import.meta.resolve(`@invinite-org/chartlang-${pkg}`));
     if (JSON.parse(await readFile(path, "utf8")).version !== SCREEN_ARTIFACT[part]) fail("screen-package-version-drift");
   }
-  const source = await readFile(new URL(`../${SCREEN_SOURCE}`, import.meta.url), "utf8");
-  if (textDigest(source) !== SCREEN_ARTIFACT.sourceHash) fail("screen-source-drift");
-  const result = await compile(source, { sourcePath: SCREEN_SOURCE, apiVersion: SCREEN_ARTIFACT.apiVersion });
-  if (textDigest(result.moduleSource) !== SCREEN_ARTIFACT.moduleHash) fail("screen-artifact-drift");
-  return { moduleSource: result.moduleSource, manifest: result.manifest };
+  const compileOne = async (sourcePath, artifact) => {
+    const source = await readFile(new URL(`../${sourcePath}`, import.meta.url), "utf8");
+    if (textDigest(source) !== artifact.sourceHash) fail("screen-source-drift");
+    const result = await compile(source, { sourcePath, apiVersion: artifact.apiVersion });
+    if (textDigest(result.moduleSource) !== artifact.moduleHash) fail("screen-artifact-drift");
+    return { moduleSource: result.moduleSource, manifest: result.manifest };
+  };
+  const [base, rsi] = await Promise.all([compileOne(SCREEN_SOURCE, SCREEN_ARTIFACT), compileOne(RSI_SOURCE, RSI_ARTIFACT)]);
+  return { ...base, rsi };
 }

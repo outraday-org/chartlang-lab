@@ -4,6 +4,7 @@ import { isVerifiedFixtureCase, validateCase } from "../src/scanner-case.ts";
 import { requirePrivateEntitlement } from "./daily-input.mjs";
 import { digest } from "./local-records.mjs";
 import { readScan } from "./scan-daily.mjs";
+import { storedBacktestOptions } from "../src/backtest.ts";
 import { evaluateBacktest } from "./backtest-case.mjs";
 
 export const DISCLOSURES = Object.freeze(["still", "video", "market-values", "raw-bars", "interactive", "code"]);
@@ -56,7 +57,7 @@ export async function authorizeCase(record, use, { privateRights, forwardRights,
   }
   const preview = await evaluateBacktest({ config: payload.config, datasetId: payload.datasetId, listingId: payload.listing.id,
     sessions: [...payload.data.sessions, ...(payload.forwardData?.sessions ?? [])], bars: [...payload.data.bars, ...(payload.forwardData?.bars ?? [])],
-    d: payload.signal.day, h: payload.simulation.h ?? undefined, forwardDatasetId: payload.forwardData?.datasetId });
+    d: payload.signal.day, ...storedBacktestOptions(payload.simulation.model), h: payload.simulation.h ?? undefined, forwardDatasetId: payload.forwardData?.datasetId });
   if (canonicalJson(preview) !== canonicalJson(payload.simulation)) fail("export-backtest-parity-mismatch");
   return decision;
 }

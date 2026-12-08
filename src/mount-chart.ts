@@ -5,7 +5,7 @@ import StudyWorker from "@invinite-org/chartlang-host-worker/worker-boot?worker"
 import type { DailyCandle } from "./daily-ohlc";
 import type { CandleEvent, RunnerEmissions } from "@invinite-org/chartlang-adapter-kit";
 import type { CasePayload } from "./scanner-case";
-import { makeScreenContext, verifyScreenArtifact } from "./signal-evaluation";
+import { makeScreenContext, screenBundle, verifyScreenArtifact } from "./signal-evaluation";
 import { createCaseReplay, createReplay, DEMO_REPLAY, replayTimeWindow, type CaseReplaySnapshot, type ReplayConfig, type ReplaySnapshot } from "./replay";
 import { DEFAULT_FAST_LENGTH, historyFrom, readStudy, type FastLength, type StudyReadings } from "./study";
 import type { AxisRenderInfo } from "./vendor/webgl/axes";
@@ -23,12 +23,12 @@ async function loadStudy(signal: AbortSignal): Promise<HostCompiledScript> {
   return { moduleSource: await script.text(), manifest: await manifest.json() };
 }
 
-export const CASE_PLOT_COLORS = { "Rule level": "#c78637", "Fast SMA": "#299fac" } as const;
+export const CASE_PLOT_COLORS = { "Rule level": "#c78637", "Fast SMA": "#299fac", "RSI 14": "#9887ef" } as const;
 
 async function loadCaseStudy(payload: CasePayload, signal: AbortSignal): Promise<HostCompiledScript> {
   const response = await fetch(`${import.meta.env.BASE_URL}study/daily-screens-v1.json`, { signal });
   if (!response.ok) throw new Error("Compiled screen unavailable. Run pnpm study:compile, then reload.");
-  const bundle = await response.json();
+  const bundle = screenBundle(payload.config, await response.json());
   await verifyScreenArtifact(payload.config, bundle);
   return bundle;
 }
@@ -186,7 +186,7 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
       onRenderError: fail,
       onAxes(info) {
         if (info.paneKey === "overlay") axis = info;
-        if (info.paneKey === "rsi" || caseReplay && info.paneKey === "overlay") bottom = info.cssRect.y + info.cssRect.height;
+        if (info.paneKey === "rsi" || caseReplay && caseReplay.payload.config.template.family !== 4 && info.paneKey === "overlay") bottom = info.cssRect.y + info.cssRect.height;
         if (stagedAxes) stagedAxes.push(info);
         else opts.onAxes(info);
       },
@@ -205,7 +205,7 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
           validate(emissions);
           stagedAxes = [];
         },
-        styleReplay: caseReplay ? (emissions) => ({ ...emissions, plots: emissions.plots.map(plot => {
+        styleReplay: caseReplay ? (emissions) => ({ ...emissions, plots: emissions.plots.filter(plot => caseReplay.payload.config.template.family !== 3 || plot.title !== "Rule level").map(plot => {
           const color = CASE_PLOT_COLORS[plot.title as keyof typeof CASE_PLOT_COLORS];
           return color && plot.style.kind === "line" ? { ...plot, style: { ...plot.style, color, lineStyle: plot.title === "Rule level" ? "dashed" : "solid" } } : plot;
         }) }) : undefined,

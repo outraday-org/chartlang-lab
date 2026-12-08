@@ -62,7 +62,7 @@ function domLayout(code) {
     caseId: code ? app.dataset.mediaSource : app.dataset.mediaCase };
 }
 
-function assertLayout(layout, { record, profile, expected, code = false, excerpt }) {
+function assertLayout(layout, { record, profile, expected, code = false, excerpt, showAttribution }) {
   const p = record.payload;
   const { regions } = layout;
   const outputHeight = code ? layout.height : profile.height;
@@ -81,7 +81,8 @@ function assertLayout(layout, { record, profile, expected, code = false, excerpt
   }
   if (regions.ticker.text !== p.listing.symbol || !regions.template.text.includes(p.config.template.label) ||
     !regions.template.text.includes(`v${p.config.template.version}`) || !regions.template.text.includes(p.signal.direction === "up" ? "Upside" : "Downside") ||
-    !regions.context.text.includes(p.signal.day) || !regions.context.text.includes(p.source.attribution) ||
+    !regions.context.text.includes(p.signal.day) || (showAttribution || p.source.kind === "synthetic") && !regions.context.text.includes(p.source.attribution) ||
+    !showAttribution && p.source.kind === "real" && [regions.context, regions.window].some(r => r.text.includes(p.source.attribution)) ||
     !regions.window.text.includes(p.source.kind === "synthetic" ? "Synthetic" : "Simulated backtest") ||
     !regions.window.text.includes(p.simulation.baseline.start) || !regions.window.text.includes(p.simulation.h ?? p.signal.day) ||
     p.selection.mode === "historical" && !regions.context.text.includes("Historical forward replay")) fail("capture-provenance-label-mismatch");
@@ -91,7 +92,7 @@ function assertLayout(layout, { record, profile, expected, code = false, excerpt
   } else {
     if (!layout.hasCanvas || !regions.status.text.includes(expected.day) || !regions.basis.text.includes("USD split-only")) fail("capture-chart-label-mismatch");
     if (expected.phase === "pre-signal" ? (regions.stats || regions.marker || !regions.reveal.text.includes("No signal revealed")) :
-      (!regions.stats || !regions.reveal.text.includes(p.signal.day) || !regions.reveal.text.includes("USD"))) fail("capture-evidence-label-mismatch");
+      (!regions.stats || !regions.reveal.text.includes(p.signal.day) || !regions.reveal.text.includes(p.config.template.family === 4 ? "RSI 14" : "USD"))) fail("capture-evidence-label-mismatch");
     if (expected.day === p.signal.day && expected.order === "pending" && !regions.stats.text.includes("pending")) fail("capture-pending-label-mismatch");
     if (Boolean(regions.forward) !== Boolean(p.simulation.h && expected.day === p.simulation.h)) fail("capture-forward-label-mismatch");
     for (const key of ["stats", "forward", "marker"]) {
@@ -109,7 +110,7 @@ function pngData(result, width, height) {
 }
 
 /** Callback receives already-authorized images only. The server never serves a case as a static asset. */
-export async function renderCase({ record, plan, profile, compiled, source, excerpt, onChart, onSource }) {
+export async function renderCase({ record, plan, profile, compiled, source, excerpt, showAttribution = true, onChart, onSource }) {
   const lab = await isolatedLab(compiled);
   let browser;
   try {
@@ -145,7 +146,7 @@ export async function renderCase({ record, plan, profile, compiled, source, exce
       return pngData(image, profile.width * profile.scale, height * profile.scale);
     }
     await command("Emulation.setDeviceMetricsOverride", { width: profile.width, height: profile.height, deviceScaleFactor: profile.scale, mobile: false });
-    const navigation = await command("Page.navigate", { url: `${lab.origin}/?capture=1` });
+    const navigation = await command("Page.navigate", { url: `${lab.origin}/?capture=1&attribution=${showAttribution ? "1" : "0"}` });
     if (navigation.errorText) fail("capture-lab-navigation-failed");
     await button("Scanner");
     await pollLocal("local case picker", () => page(() => !!document.querySelector('.scanner-controls input[type="file"]'))).catch(() => fail("capture-case-picker-unavailable"));
@@ -168,7 +169,7 @@ export async function renderCase({ record, plan, profile, compiled, source, exce
           const parity = assertFrameParity(state.frame, record, expected);
           const layout = await measure(false);
           if (!layout) return false;
-          assertLayout(layout, { record, profile, expected });
+          assertLayout(layout, { record, profile, expected, showAttribution });
           return { state: state.frame, parity, layout };
         });
       } catch (error) { if (error.message.startsWith("Timed out")) fail("capture-renderer-not-ready"); throw error; }
@@ -179,7 +180,7 @@ export async function renderCase({ record, plan, profile, compiled, source, exce
     }
     await page(async exact => { await window.__chartlangShowSource(exact); }, source);
     const layout = await pollLocal("exact source view", () => measure(true)).catch(() => fail("capture-source-view-unavailable"));
-    const height = assertLayout(layout, { record, profile, code: true, excerpt });
+    const height = assertLayout(layout, { record, profile, code: true, excerpt, showAttribution });
     const image = await screenshot(height, height > profile.height);
     await onSource({ image, height, regions: layout.regions });
     verifyActive();
