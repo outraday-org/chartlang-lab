@@ -117,6 +117,14 @@ Run `pnpm daily-input --fixture` to freeze the labelled, two-listing synthetic e
 
 Real packages require a local operator rights record with `schema: 1`, exact `provider`, `dataset`, `revision`, `fetch/cache/compute: true`, UTC `validFrom` and `validUntil`, and a local `reference` to the approval basis. These attestations are not a substitute for the licence. Keep packages and rights outside Git and `public/`; there is no built-in provider or public display permission. An incomplete universe or candle slice produces a marked `partial` record (exit 2); invalid input is refused (exit 1). The ordinary chart JSON file is not a scanner package.
 
+### Chart setups
+
+`pnpm setups --dataset <id> --rights <local-file>` lists stocks in a frozen snapshot that test or break a level you'd draw by hand: the past year's low or high (ignoring the last 40 sessions, and only if it was a turning point), or the edge of a 60-session range no wider than 15%. It's a shortlist to look at, not a signal or a backtest.
+
+`pnpm structures --dataset <id> --rights <local-file> --out <dir> [--symbols A,B] [--top n] [--review]` finds chart structure the last close tests or breaks: horizontal zones price turned at three or more times, trendlines through rising lows or falling highs, and channels around them ([rules](src/chart-structure.ts), fixed before any chart is seen). It keeps the strongest structure per stock, renders each card from what [structure](examples/templates/structure-v1.chart.ts) draws (and refuses if the drawing differs from the rules), and writes `structures.json`. With `--review` and `ANTHROPIC_API_KEY` set, Claude grades every card and the cards below 7/10 are deleted.
+
+`pnpm setup-card --dataset <id> --rights <local-file> --symbol <ticker> --out <dir>` runs [key-levels](examples/templates/key-levels-v1.chart.ts) or [range-levels](examples/templates/range-levels-v1.chart.ts), draws the script's line and zone over the candles, and writes a chart PNG and a code PNG. It refuses if the script's level differs from the scanner's. Needs a local Chrome (`CHROME_BIN`).
+
 ### Scan a dated session
 
 - `pnpm scan --fixture --session 2026-04-22` evaluates the offline synthetic roster. A real, previously frozen package uses `pnpm scan --dataset <id> --session YYYY-MM-DD --rights <local-file>`. The dataset must cover that exact session and decision cutoff; a later constituent list is not historical evidence. Use repeatable `--template <id>` to narrow the catalog, and `--rvol` to apply the optional modifier.

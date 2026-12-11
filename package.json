@@ -10,6 +10,9 @@
     "study:compile": "node scripts/compile-study.mjs",
     "daily-input": "node scripts/daily-input.mjs",
     "scan": "node scripts/scan-daily.mjs",
+    "setups": "node scripts/find-setups.mjs",
+    "setup-card": "node scripts/render-setup.mjs",
+    "structures": "node scripts/structures.mjs",
     "scanner-case": "node scripts/select-scanner-case.mjs",
     "capture-case": "node scripts/capture-scanner-case.mjs",
     "dev": "pnpm study:compile && vite --host 127.0.0.1",
@@ -17,6 +20,7 @@
     "test:browser": "node scripts/check-scanner-browser.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.20.0",
     "@invinite-org/chartlang-adapter-kit": "1.13.0",
     "@invinite-org/chartlang-core": "1.15.0",
     "@invinite-org/chartlang-host-worker": "1.7.1",
