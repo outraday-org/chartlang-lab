@@ -8,7 +8,14 @@ export const RSI_SOURCE = "examples/templates/daily-rsi-v1.chart.ts";
 export const RSI_ARTIFACT = Object.freeze({ ...SCREEN_ARTIFACT,
   sourceHash: "019e318e0ae3e81f567e549a6e3dec6b2647a894aecdbdd4e30a1cda103bc2fb",
   moduleHash: "f9c28fde9c2cd4b1f413e513b12fe14a75718673f94d2cb5aa8426db748a7fc1" });
+export const RSI_SMA_SOURCE = "examples/templates/daily-rsi-sma-v1.chart.ts";
+export const RSI_SMA_ARTIFACT = Object.freeze({ ...SCREEN_ARTIFACT,
+  sourceHash: "02137302a141a3b3b98f684214a9d4d0af027128c3a632894273ad9a52991cb0",
+  moduleHash: "b3c138a44b1d9dceb0998df3d7336b24c15195679a7d3203b38cea3566fdc0ac" });
+export const BACKTEST_SESSIONS = 252;
+export const RSI_SMA_WARMUP = 100;
 export type Direction = "up" | "down";
+const isRsiFamily = (family: number) => family === 4 || family === 5;
 
 const families = [
   { id: "channel-20", label: "20-session", family: 1, length: 20, slow: 50, coverage: 22 },
@@ -17,18 +24,20 @@ const families = [
   { id: "sma-50-200", label: "50/200 SMA cross", family: 2, length: 50, slow: 200, coverage: 201 },
   { id: "gap", label: "2% gap continuation", family: 3, length: 20, slow: 50, coverage: 2 },
   { id: "rsi-14", label: "RSI 14", family: 4, length: 14, slow: 50, coverage: 16 },
+  { id: "rsi-14-sma-14", label: "RSI SMA 14", family: 5, length: 14, slow: 14, coverage: 29 },
 ] as const;
 
 export const CATALOG = Object.freeze(families.flatMap(({ id, label, family, length, slow, coverage }) => (["up", "down"] as const).map(direction =>
   Object.freeze({ id: `${id}-${direction}`, version: 1 as const, family, length, slow, coverage, direction,
-    label: family === 1 ? `${label} ${direction === "up" ? "upside breakout" : "downside breakdown"}` : family === 4 ? `${label} ${direction === "up" ? "oversold exit" : "overbought exit"}` : `${label} ${direction}` }))));
+    label: family === 1 ? `${label} ${direction === "up" ? "upside breakout" : "downside breakdown"}` : isRsiFamily(family) ? `${label} ${direction === "up" ? "oversold exit" : "overbought exit"}` : `${label} ${direction}` }))));
 export const GOLDEN_TEMPLATE = "channel-20-up";
 
 export function resolveConfig(templateId: string, rvol = false) {
   const template = CATALOG.find(entry => entry.id === templateId);
   if (!template || typeof rvol !== "boolean") fail("unknown-template-or-modifier");
-  const inputs = template.family === 4 ? { useRvol: rvol } : { family: template.family, length: template.length, slow: template.slow, down: template.direction === "down", useRvol: rvol };
-  return { template, rvol, inputs, key: `${template.id}@${template.version}${rvol ? "+rvol20-v1" : ""}`, artifact: template.family === 4 ? RSI_ARTIFACT : SCREEN_ARTIFACT };
+  const inputs = isRsiFamily(template.family) ? { useRvol: rvol } : { family: template.family, length: template.length, slow: template.slow, down: template.direction === "down", useRvol: rvol };
+  const artifact = template.family === 5 ? RSI_SMA_ARTIFACT : template.family === 4 ? RSI_ARTIFACT : SCREEN_ARTIFACT;
+  return { template, rvol, inputs, key: `${template.id}@${template.version}${rvol ? "+rvol20-v1" : ""}`, artifact };
 }
 export type ScreenConfig = ReturnType<typeof resolveConfig>;
 
@@ -45,7 +54,9 @@ export async function hashText(value: string) {
 }
 export const configDigest = (config: ScreenConfig) => hashText(canonicalJson(checkedConfig(config)));
 export const requiredBars = (config: ScreenConfig) => Math.max(config.template.coverage, config.rvol ? 21 : 0);
-export const ruleOverlay = (config: ScreenConfig) => config.template.family === 2 ? ["Rule level", "Fast SMA"] : config.template.family === 4 ? ["RSI 14"] : ["Rule level"];
-export const screenSource = (config: ScreenConfig) => config.template.family === 4 ? RSI_SOURCE : SCREEN_SOURCE;
+export const rsiSignalPlot = (config: ScreenConfig) => config.template.family === 5 ? "RSI SMA 14" : config.template.family === 4 ? "RSI 14" : null;
+export const ruleOverlay = (config: ScreenConfig) => config.template.family === 2 ? ["Rule level", "Fast SMA"]
+  : config.template.family === 5 ? ["RSI 14", "RSI SMA 14"] : config.template.family === 4 ? ["RSI 14"] : ["Rule level"];
+export const screenSource = (config: ScreenConfig) => config.template.family === 5 ? RSI_SMA_SOURCE : config.template.family === 4 ? RSI_SOURCE : SCREEN_SOURCE;
 export const validEvidenceValues = (config: ScreenConfig, values: readonly unknown[]) => values.every(value =>
-  typeof value === "number" && Number.isFinite(value) && (config.template.family === 4 ? value >= 0 && value <= 100 : value > 0));
+  typeof value === "number" && Number.isFinite(value) && (isRsiFamily(config.template.family) ? value >= 0 && value <= 100 : value > 0));

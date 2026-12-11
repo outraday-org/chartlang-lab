@@ -3,7 +3,7 @@ import type { HostCompiledScript } from "@invinite-org/chartlang-host-worker";
 import type { BarSlot, DailyBar, Session } from "./daily-data.ts";
 import { fail } from "./daily-data.ts";
 import { barFrom } from "./study.ts";
-import { checkedConfig, configDigest, hashText, validEvidenceValues, type Direction, type ScreenConfig } from "./signal-catalog.ts";
+import { BACKTEST_SESSIONS, RSI_SMA_WARMUP, checkedConfig, configDigest, hashText, requiredBars, validEvidenceValues, type Direction, type ScreenConfig } from "./signal-catalog.ts";
 
 type FinalBar = DailyBar & { state: "final" };
 export type ScreenRow = FinalBar & { closeAt: string };
@@ -28,7 +28,13 @@ export function screenHistory(rows: readonly ScreenRow[]): CandleEvent {
   return { kind: "history", bars: rows.map(screenBar) };
 }
 export function screenClose(row: ScreenRow): CandleEvent { return { kind: "close", bar: screenBar(row) }; }
-export function screenWarmupRows(config: ScreenConfig) { return Math.max(config.template.coverage, 21) - 1; }
+export function screenWarmupRows(config: ScreenConfig) {
+  return config.template.family === 5 ? RSI_SMA_WARMUP : Math.max(config.template.coverage, 21) - 1;
+}
+// Wilder RSI has recursive state: seed on the same first date as the D-only replay.
+export function screenScanRows(config: ScreenConfig) {
+  return config.template.family === 5 ? BACKTEST_SESSIONS + screenWarmupRows(config) : Math.max(requiredBars(config), 21);
+}
 
 export function ensureClean(emissions: RunnerEmissions) {
   if (emissions.diagnostics.length || emissions.orders?.length) fail("screen-engine-diagnostic");
@@ -67,8 +73,9 @@ export async function makeScreenContext(config: ScreenConfig, datasetId: string,
   return { config: checked, configHash: await configDigest(checked), datasetId, listingId };
 }
 
-export type ScreenBundles = HostCompiledScript & { rsi?: HostCompiledScript };
-export const screenBundle = (config: ScreenConfig, bundles: ScreenBundles) => config.template.family === 4 ? bundles.rsi ?? fail("rsi-screen-bundle-missing") : bundles;
+export type ScreenBundles = HostCompiledScript & { rsi?: HostCompiledScript; rsiSma?: HostCompiledScript };
+export const screenBundle = (config: ScreenConfig, bundles: ScreenBundles) => config.template.family === 5
+  ? bundles.rsiSma ?? fail("rsi-sma-screen-bundle-missing") : config.template.family === 4 ? bundles.rsi ?? fail("rsi-screen-bundle-missing") : bundles;
 
 export async function verifyScreenArtifact(config: ScreenConfig, compiled: HostCompiledScript) {
   if (await hashText(compiled.moduleSource) !== checkedConfig(config).artifact.moduleHash) fail("screen-artifact-drift");

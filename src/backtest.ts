@@ -1,10 +1,10 @@
 import { fail, type BarSlot, type Session } from "./daily-data.ts";
 import { validOhlc } from "./daily-ohlc.ts";
-import { checkedConfig, type Direction, type ScreenConfig } from "./signal-catalog.ts";
+import { BACKTEST_SESSIONS, checkedConfig, type Direction, type ScreenConfig } from "./signal-catalog.ts";
 import { isFinal, screenWarmupRows, type ScreenEvent, type ScreenStep } from "./signal-evaluation.ts";
 
 export const MODEL_V1 = Object.freeze({ version: 1, startCash: 10_000, slippage: .0005, fee: .0005, shortBorrow: .03,
-  borrowDayCount: "actual/365", maxHeldSessions: 10, evaluationSessions: 252, exposure: "integer-shares-unlevered",
+  borrowDayCount: "actual/365", maxHeldSessions: 10, evaluationSessions: BACKTEST_SESSIONS, exposure: "integer-shares-unlevered",
   basis: "USD-split-only-price-return", benchmark: "frictionless-buy-and-hold", rounding: "display-only" });
 
 export const GAP_ATR_PERIOD = 14;
@@ -27,7 +27,7 @@ export function backtestModel(config: ScreenConfig, policy: unknown = "opposite-
   return gapEntry === "inside-signal-range" ? { ...model, version: 3, gapEntry } : model;
 }
 export function storedBacktestOptions(model: unknown): { exitPolicy: ExitPolicy; gapEntry: GapEntryPolicy; gapTrade?: GapTrade } {
-  if (typeof model !== "object" || model === null || !("version" in model)) fail("invalid-backtest-model");
+  if (typeof model !== "object" || model === null || !("version" in model) || "studyStart" in model) fail("invalid-backtest-model");
   if (model.version === 1) return { exitPolicy: "opposite-or-time", gapEntry: "any-next-open" };
   if (model.version !== 2 && model.version !== 3 && model.version !== 4) fail("invalid-backtest-model");
   if (model.version >= 3 && (!("gapEntry" in model) || model.gapEntry !== "inside-signal-range")) fail("invalid-backtest-model");
@@ -51,12 +51,12 @@ type EquityRow = { day: string; cash: number; restricted: number; equity: number
 type State = { cash: number; position: Position | null; pending: Pending | null; restricted: number; realized: number; borrow: number;
   last: { day: string; close: number } | null; trades: number; equity: number };
 
-export function backtestWindow(config: ScreenConfig, sessions: readonly Session[], d: string, h?: string) {
+export function backtestWindow(config: ScreenConfig, sessions: readonly Session[], d: string, h?: string, studyStart?: string) {
   const end = sessions.findIndex(s => s.day === d);
-  const start = end + 1 - MODEL_V1.evaluationSessions;
+  const start = studyStart === undefined ? end + 1 - MODEL_V1.evaluationSessions : sessions.findIndex(s => s.day === studyStart);
   const forward = h === undefined ? end : sessions.findIndex(s => s.day === h);
   const warmup = screenWarmupRows(config);
-  if (end < 0 || start < warmup) fail("backtest-insufficient-history");
+  if (end < 0 || start < warmup || start > end) fail("backtest-insufficient-history");
   if (h !== undefined && forward <= end) fail("invalid-forward-cutoff");
   const slice = sessions.slice(start - warmup, forward + 1);
   if (slice.some((s, i) => !Number.isFinite(Date.parse(s.openAt)) || !Number.isFinite(Date.parse(s.closeAt)) ||
@@ -226,12 +226,15 @@ function sliceRun({ state, sessions, slots, signals, direction, model, atr, benc
     rows, orders, events };
 }
 
-export function simulateBacktest({ config: raw, sessions, bars, steps, d, h, exitPolicy, gapEntry, gapTrade }: {
-  config: ScreenConfig; sessions: readonly Session[]; bars: readonly BarSlot[]; steps: readonly ScreenStep[]; d: string; h?: string; exitPolicy?: ExitPolicy; gapEntry?: GapEntryPolicy; gapTrade?: GapTrade;
+export function simulateBacktest({ config: raw, sessions, bars, steps, d, h, exitPolicy, gapEntry, gapTrade, studyStart }: {
+  config: ScreenConfig; sessions: readonly Session[]; bars: readonly BarSlot[]; steps: readonly ScreenStep[]; d: string; h?: string; exitPolicy?: ExitPolicy; gapEntry?: GapEntryPolicy; gapTrade?: GapTrade; studyStart?: string;
 }) {
   const config = checkedConfig(raw);
-  const model = backtestModel(config, exitPolicy, gapEntry, gapTrade);
-  const window = backtestWindow(config, sessions, d, h);
+  const standardModel = backtestModel(config, exitPolicy, gapEntry, gapTrade);
+  // Private D-only studies may extend the evaluation window without changing the frozen case protocol.
+  if (studyStart !== undefined && (config.template.family !== 5 || h !== undefined || standardModel !== MODEL_V1)) fail("unsupported-backtest-study");
+  const window = backtestWindow(config, sessions, d, h, studyStart);
+  const model = studyStart === undefined ? standardModel : { ...MODEL_V1, studyStart, evaluationSessions: window.baseline.length };
   const bound = h ?? d;
   const slots = new Map<string, BarSlot>();
   let last = "";

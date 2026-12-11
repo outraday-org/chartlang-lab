@@ -1,6 +1,6 @@
 import { byteOrder, exchangeDay, fail, type Calendar, type DailySnapshot } from "./daily-data.ts";
 import { checkedConfig, requiredBars, type ScreenConfig } from "./signal-catalog.ts";
-import { isFinal, screenRow, type ScreenRow, type ScreenStep } from "./signal-evaluation.ts";
+import { isFinal, screenRow, screenScanRows, type ScreenRow, type ScreenStep } from "./signal-evaluation.ts";
 
 type Reason = "missing-d" | "provisional-d" | "lookback" | "volume-unavailable" | "engine-failure" | "unresolved-universe";
 type Outcome = "hit" | "no-hit" | Exclude<Reason, "unresolved-universe">;
@@ -39,11 +39,14 @@ export async function scanSnapshot(snapshot: DailySnapshot, datasetId: string, s
     for (const [i, config] of chosen.entries()) {
       const coverage = perConfig[i];
       let state: Outcome;
+      const feedRows = screenScanRows(config);
+      // Stateless legacy rules can still run with fewer than 21 bars if RVOL is off.
+      const minRows = config.template.family === 5 ? feedRows : requiredBars(config);
       if (d !== "final") state = d === "missing" ? "missing-d" : "provisional-d";
-      else if (suffix.length < requiredBars(config)) state = "lookback";
+      else if (suffix.length < minRows) state = "lookback";
       else {
         try {
-          const step = await evaluate(listing.listingId, config, suffix.slice(-Math.max(requiredBars(config), 21)));
+          const step = await evaluate(listing.listingId, config, suffix.slice(-feedRows));
           if (step.day !== session) fail("scan-emission-session-mismatch");
           const hit = step.events.find(e => e.hit);
           if (step.eligibility === "eligible") {

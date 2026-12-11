@@ -48,6 +48,58 @@ export async function fetchMassiveDaily({ symbol, from, through, key, signal, fe
   });
 }
 
+const groupedBytes = 5 * 1024 * 1024;
+const previousDate = day => new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10);
+
+async function groupedBars(day, options) {
+  const url = new URL(`/v2/aggs/grouped/locale/us/market/stocks/${day}`, massiveOrigin);
+  url.search = "adjusted=true";
+  const body = await massiveJson(url, { ...options, maxBytes: groupedBytes });
+  if (body?.status !== "OK" || body.adjusted !== true || body.next_url || !Number.isInteger(body.resultsCount) ||
+    (body.resultsCount > 0 && !Array.isArray(body.results)) || (body.results ?? []).length !== body.resultsCount) fail("massive-invalid-grouped-response");
+  const bars = new Map();
+  for (const row of body.results ?? []) {
+    const symbol = identifier(row?.T);
+    if (bars.has(symbol)) fail("massive-ambiguous-grouped-ticker");
+    bars.set(symbol, row);
+  }
+  return bars;
+}
+
+const matchesGrouped = (bar, witness) => witness && bar.open === witness.o && bar.high === witness.h &&
+  bar.low === witness.l && bar.close === witness.c && Number.isFinite(bar.volume) && bar.volume === witness.v;
+
+// Each shifted row costs one dated grouped read, so a longer run fails closed.
+const maxShiftedSessions = 10;
+
+export function massiveSessionReconciler(days, options) {
+  const allowed = new Set(days);
+  const witnesses = new Map();
+  const witness = (day) => {
+    if (!witnesses.has(day)) witnesses.set(day, groupedBars(day, options));
+    return witnesses.get(day);
+  };
+  return async (symbol, bars) => {
+    if (bars.every(bar => allowed.has(bar.day))) return bars;
+    // Observed since the Dec 7 session: every range timestamp from there on maps
+    // to the previous NY date, starting on a closed day. Never infer a session
+    // from that offset alone: the independent dated grouped route must uniquely
+    // identify every complete OHLCV row.
+    const start = bars.findIndex(bar => !allowed.has(bar.day));
+    const prefix = bars.slice(0, start);
+    const suffix = bars.slice(start);
+    const expected = days.slice(-suffix.length);
+    if (suffix.length < 2 || suffix.length > maxShiftedSessions || expected.length !== suffix.length ||
+      suffix.some((bar, i) => bar.day !== previousDate(expected[i])) ||
+      prefix.some(bar => bar.day >= expected[0])) fail("massive-unexpected-range-session");
+    const [closed, ...dated] = await Promise.all([witness(suffix[0].day), ...expected.map(witness)]);
+    if (closed.size !== 0) fail("massive-off-calendar-grouped-session");
+    const match = dated.map(rows => rows.get(symbol));
+    if (suffix.some((bar, i) => match.some((row, j) => Boolean(matchesGrouped(bar, row)) !== (i === j)))) fail("massive-unverified-range-session");
+    return [...prefix, ...suffix.map((bar, i) => ({ ...bar, day: expected[i] }))];
+  };
+}
+
 const listingPath = "/v3/reference/tickers";
 const ratiosPath = "/stocks/financials/v1/ratios";
 
@@ -141,6 +193,7 @@ export function massiveSource(input, { key, now = Date.now, fetchImpl } = {}) {
       if (selection.issues.length || selection.ranked.length !== selection.expected) fail("massive-top500-universe-incomplete");
       const barrier = new AbortController();
       const requestSignal = AbortSignal.any([signal, barrier.signal]);
+      const reconcile = massiveSessionReconciler(prior.map(row => row.day), { key, signal: requestSignal, fetchImpl });
       let offset = 0;
       let nextRequestAt = 0;
       const responses = new Map();
@@ -154,7 +207,7 @@ export function massiveSource(input, { key, now = Date.now, fetchImpl } = {}) {
             nextRequestAt = slot + 250;
             if (slot > tick) await wait(slot - tick, undefined, { signal: requestSignal });
             const bars = await fetchMassiveDaily({ symbol: listing.symbol, from, through: input.session, key, signal: requestSignal, fetchImpl });
-            responses.set(listing.listingId, bars);
+            responses.set(listing.listingId, await reconcile(listing.symbol, bars));
           }
         }));
       } catch (error) { barrier.abort(); throw error; }

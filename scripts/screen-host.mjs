@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { compile } from "@invinite-org/chartlang-compiler";
 import { createWorkerBoot, createWorkerHost } from "@invinite-org/chartlang-host-worker";
 import { WEBGL_CAPABILITIES } from "../src/vendor/webgl/capabilities.ts";
-import { RSI_ARTIFACT, RSI_SOURCE, SCREEN_ARTIFACT, SCREEN_SOURCE } from "../src/signal-catalog.ts";
+import { RSI_ARTIFACT, RSI_SOURCE, RSI_SMA_ARTIFACT, RSI_SMA_SOURCE, SCREEN_ARTIFACT, SCREEN_SOURCE } from "../src/signal-catalog.ts";
 import { fail } from "../src/daily-data.ts";
 import { textDigest } from "./local-records.mjs";
 
@@ -33,6 +33,8 @@ export async function compileScreens() {
     if (textDigest(result.moduleSource) !== artifact.moduleHash) fail("screen-artifact-drift");
     return { moduleSource: result.moduleSource, manifest: result.manifest };
   };
-  const [base, rsi] = await Promise.all([compileOne(SCREEN_SOURCE, SCREEN_ARTIFACT), compileOne(RSI_SOURCE, RSI_ARTIFACT)]);
-  return { ...base, rsi };
+  const [base, rsi, rsiSma] = await Promise.all([
+    compileOne(SCREEN_SOURCE, SCREEN_ARTIFACT), compileOne(RSI_SOURCE, RSI_ARTIFACT), compileOne(RSI_SMA_SOURCE, RSI_SMA_ARTIFACT),
+  ]);
+  return { ...base, rsi, rsiSma };
 }
