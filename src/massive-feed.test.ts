@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fetchMassiveDaily, fetchMassiveUniverse, massiveSource, rankMassiveUniverse } from "../scripts/massive-feed.mjs";
+import { fetchMassiveDaily, fetchMassiveUniverse, massiveSessionReconciler, massiveSource, rankMassiveUniverse } from "../scripts/massive-feed.mjs";
 import { fixtureSnapshot } from "./scanner-fixture.ts";
 
 const sample = { symbol: "AAPL", from: "2026-04-22", through: "2026-04-22", key: "test-key", signal: new AbortController().signal };
@@ -50,6 +50,74 @@ test("Massive rejects a cross-origin pagination cursor before another credential
   };
   await assert.rejects(fetchMassiveUniverse({ session: sample.through, key: sample.key, signal: sample.signal, fetchImpl }), /massive-invalid-universe-cursor/);
   assert.equal(requests, 1);
+});
+
+const recent = ["2026-12-04", "2026-12-07", "2026-12-08"];
+const shifted = [
+  { day: "2026-12-04", open: 100, high: 102, low: 98, close: 101, volume: 100 },
+  { day: "2026-12-06", open: 103, high: 106, low: 102, close: 105, volume: 200 },
+  { day: "2026-12-07", open: 108, high: 112, low: 107, close: 110, volume: 250 },
+];
+const grouped = (ticker: string, range: typeof shifted[number]) => ({ T: ticker, o: range.open, h: range.high, l: range.low, c: range.close, v: range.volume });
+const monday = grouped("AAPL", shifted[1]);
+const tuesday = grouped("AAPL", shifted[2]);
+const groupedResponse = (rows: (Omit<ReturnType<typeof grouped>, "v"> & { v?: number })[]) => Response.json({ status: "OK", adjusted: true, resultsCount: rows.length, results: rows });
+
+test("Massive verifies a conflict against date-keyed adjusted witnesses and shares the three bounded reads", async () => {
+  const requests: string[] = [];
+  const reconcile = massiveSessionReconciler(recent, { key: sample.key, signal: sample.signal, fetchImpl: async (target: URL, init: RequestInit) => {
+    assert.equal(target.origin, "https://api.massive.com");
+    assert.equal(target.search, "?adjusted=true");
+    assert.equal(new Headers(init.headers).get("Authorization"), `Bearer ${sample.key}`);
+    const day = target.pathname.split("/").at(-1);
+    assert.ok(day);
+    requests.push(day);
+    if (day === "2026-12-06") return groupedResponse([]);
+    return groupedResponse(day === "2026-12-07" ? [monday, { ...monday, T: "MSFT" }] : [tuesday, { ...tuesday, T: "MSFT" }]);
+  } });
+  const clean = shifted.map((row, i) => ({ ...row, day: recent[i] }));
+  assert.equal(await reconcile("AAPL", clean), clean);
+  assert.equal(requests.length, 0);
+  assert.deepEqual(await Promise.all([reconcile("AAPL", shifted), reconcile("MSFT", shifted)]), [clean, clean]);
+  assert.deepEqual(requests.sort(), ["2026-12-06", "2026-12-07", "2026-12-08"]);
+  assert.equal(shifted[1].day, "2026-12-06");
+});
+
+test("Massive verifies every row of a shifted run that has grown past two sessions", async () => {
+  const days = [...recent, "2026-12-09"];
+  const run = [...shifted, { day: "2026-12-08", open: 111, high: 115, low: 109, close: 113, volume: 300 }];
+  const wednesday = grouped("AAPL", run[3]);
+  const byDay: Record<string, ReturnType<typeof grouped>[]> = { "2026-12-06": [], "2026-12-07": [monday], "2026-12-08": [tuesday], "2026-12-09": [wednesday] };
+  const options = { key: sample.key, signal: sample.signal, fetchImpl: async (target: URL) => groupedResponse(byDay[target.pathname.split("/").at(-1) ?? ""]) };
+  assert.deepEqual(await massiveSessionReconciler(days, options)("AAPL", run), run.map((row, i) => ({ ...row, day: days[i] })));
+  byDay["2026-12-08"] = [{ ...tuesday, c: 1 }];
+  await assert.rejects(massiveSessionReconciler(days, options)("AAPL", run), /massive-unverified-range-session/);
+});
+
+test("Massive refuses unmatched, ambiguous, or nonempty closed-day witnesses; it never drops the range row", async () => {
+  const options = [
+    { sunday: [monday], mon: [monday], tue: [tuesday], error: /massive-off-calendar-grouped-session/ },
+    { sunday: [], mon: [monday], tue: [{ ...tuesday, v: 999 }], error: /massive-unverified-range-session/ },
+    { sunday: [], mon: [monday], tue: [monday], error: /massive-unverified-range-session/ },
+    { sunday: [], mon: [monday, monday], tue: [tuesday], error: /massive-ambiguous-grouped-ticker/ },
+    { sunday: [], mon: [monday], tue: [], error: /massive-unverified-range-session/ },
+  ];
+  for (const { sunday, mon, tue, error } of options) {
+    const reconcile = massiveSessionReconciler(recent, { key: sample.key, signal: sample.signal, fetchImpl: async (target: URL) => {
+      const day = target.pathname.split("/").at(-1);
+      return groupedResponse(day === "2026-12-06" ? sunday : day === "2026-12-07" ? mon : tue);
+    } });
+    await assert.rejects(reconcile("AAPL", shifted), error);
+  }
+  const withoutVolume = massiveSessionReconciler(recent, { key: sample.key, signal: sample.signal, fetchImpl: async (target: URL) => {
+    const day = target.pathname.split("/").at(-1);
+    return groupedResponse(day === "2026-12-06" ? [] : day === "2026-12-07" ? [monday] : [{ ...tuesday, v: undefined }]);
+  } });
+  await assert.rejects(withoutVolume("AAPL", [...shifted.slice(0, -1), { ...shifted[2], volume: null }]), /massive-unverified-range-session/);
+  const noNetwork = massiveSessionReconciler(recent, { key: sample.key, signal: sample.signal, fetchImpl: async () => {
+    assert.fail("An unrelated off-calendar row must not trigger fetches");
+  } });
+  await assert.rejects(noNetwork("AAPL", [{ ...shifted[0], day: "2026-11-29" }, ...shifted.slice(1)]), /massive-unexpected-range-session/);
 });
 
 test("Massive won't contact the provider for a same-day or underfilled universe", async () => {

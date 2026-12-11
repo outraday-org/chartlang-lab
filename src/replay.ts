@@ -3,7 +3,7 @@ import type { DailyCandle } from "./daily-ohlc.ts";
 import { barFrom, historyFrom, readStudy, STUDY_TITLES, type StudyReadings } from "./study.ts";
 import { canonicalJson, fail } from "./daily-data.ts";
 import type { CasePayload } from "./scanner-case.ts";
-import { ruleOverlay } from "./signal-catalog.ts";
+import { rsiSignalPlot, ruleOverlay } from "./signal-catalog.ts";
 import { ensureClean, isFinal, normalizeScreenStep, screenClose, screenHistory, screenRow, type ScreenContext, type ScreenEvent, type ScreenRow } from "./signal-evaluation.ts";
 
 const DEMO_DAYS = ["2025-04-20", "2025-04-21", "2025-04-22", "2025-04-23"];
@@ -142,8 +142,8 @@ export function createCaseReplay(payload: CasePayload, context: ScreenContext, s
         plots[title] = (previous?.plots[title] ?? []).concat(values);
       }
       if (hit && offset === dIndex) {
-        const rsi = config.template.family === 4;
-        if (plots[rsi ? "RSI 14" : "Rule level"][dIndex] !== (rsi ? hit.evidence.value : hit.evidence.level)) fail("case-replay-overlay-mismatch");
+        const rsi = rsiSignalPlot(config);
+        if (plots[rsi ?? "Rule level"][dIndex] !== (rsi ? hit.evidence.value : hit.evidence.level)) fail("case-replay-overlay-mismatch");
       }
       next = { rows: [...(previous?.rows ?? []), ...added], plots, signal: hit, signalIndex: hit ? dIndex : null,
         ended: offset + added.length === rows.length };

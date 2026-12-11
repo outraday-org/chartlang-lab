@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { compileScreens, loopbackHost } from "../scripts/screen-host.mjs";
 import { fixtureSnapshot } from "../scripts/daily-input.mjs";
 import { CATALOG, checkedConfig, resolveConfig } from "./signal-catalog.ts";
-import { isFinal, makeScreenContext, normalizeScreenStep, runScreen, screenClose, screenHistory, screenRow, verifyScreenArtifact, type ScreenRow } from "./signal-evaluation.ts";
+import { isFinal, makeScreenContext, normalizeScreenStep, runScreen, screenBundle, screenClose, screenHistory, screenRow, screenScanRows, screenWarmupRows, verifyScreenArtifact, type ScreenRow } from "./signal-evaluation.ts";
 
 const compiled = compileScreens();
 function row(price: number, i: number, extra: Partial<ScreenRow> = {}): ScreenRow {
@@ -19,7 +19,7 @@ async function evalRows(id: string, rows: ScreenRow[], rvol = false, evaluateFro
 }
 
 test("real Chartlang compiler/host emits typed confirmed edges for ten variants", async () => {
-  for (const t of CATALOG.filter(template => template.family !== 4)) {
+  for (const t of CATALOG.filter(template => template.family <= 3)) {
     const up = t.direction === "up";
     const rows = rowsOf(t.coverage - 1);
     rows.push(t.family === 3 ? row(up ? 104 : 96, rows.length, { open: up ? 102 : 98, low: up ? 102 : 96, high: up ? 104 : 98 })
@@ -54,6 +54,36 @@ test("RSI exits are single confirmed edges with bounded scan/replay parity", asy
     assert.equal(scan.events[0].evidence.level, threshold);
     assert.equal(scan.events[0].evidence.previous, extreme);
     assert.deepEqual(repeat.events, []);
+  }
+});
+
+test("Wilder RSI SMA crosses at the confirmed close and matches the 252-session replay seed", async () => {
+  for (const [direction, sign, threshold] of [["up", -1, 30], ["down", 1, 70]] as const) {
+    const id = `rsi-14-sma-14-${direction}`;
+    const config = resolveConfig(id);
+    assert.equal(screenScanRows(config), 352);
+    assert.equal(screenWarmupRows(config), 100);
+    // 344 bars in the zone followed by eight reversal days. Wilder RSI itself
+    // leaves the zone on day two; averaging it delays the signal until day eight.
+    const rows = Array.from({ length: 353 }, (_, i) => row(1000 + sign * (i < 344 ? i : 343 - (i - 343) * 4), i));
+    const [scan] = await evalRows(id, rows.slice(0, 352));
+    const replay = await evalRows(id, rows, false, 100);
+    assert.deepEqual(replay[251], scan);
+    assert.deepEqual(replay.flatMap(step => step.events.map(event => event.day)), [rows[351].day]);
+    const [event] = scan.events;
+    assert.equal(event.hit, true);
+    assert.equal(event.evidence.level, threshold);
+    const orient = (value: number) => direction === "up" ? value : 100 - value;
+    assert.ok(Math.abs(orient(event.evidence.previous) - 26.918756) < 1e-6);
+    assert.ok(Math.abs(orient(event.evidence.value) - 32.375645) < 1e-6);
+    const host = loopbackHost(() => config.inputs);
+    try {
+      await host.load(screenBundle(config, await compiled));
+      await host.push(screenHistory(rows.slice(0, 351)));
+      assert.deepEqual((await host.drain()).alerts, []);
+      await host.push({ ...screenClose(rows[351]), kind: "tick" });
+      assert.deepEqual((await host.drain()).alerts, []);
+    } finally { host.dispose(); }
   }
 });
 

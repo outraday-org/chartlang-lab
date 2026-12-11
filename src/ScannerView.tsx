@@ -4,7 +4,7 @@ import { ReplayActions } from "./ReplayActions";
 import type { CaseReplaySnapshot } from "./replay";
 import { MAX_SCANNER_IMPORT, readScannerBundle, type ScannerBundle } from "./scanner-bundle";
 import type { CasePayload, Envelope } from "./scanner-case";
-import { GOLDEN_TEMPLATE, ruleOverlay } from "./signal-catalog";
+import { GOLDEN_TEMPLATE, rsiSignalPlot, ruleOverlay } from "./signal-catalog";
 import type { AxisRenderInfo } from "./vendor/webgl/axes";
 import { tradeSide, type BacktestResult } from "./backtest";
 import { selectedSource, sourceFile, type SourceExcerpt } from "./case-media";
@@ -346,7 +346,8 @@ function CaseSource({ payload: p, caseId, excerpt, mode, direction, showAttribut
 }
 
 function signalText(p: CasePayload, value: number, level: number) {
-  if (p.config.template.family === 4) return `RSI 14 ${number(value)} crossed ${p.signal.direction === "up" ? "above" : "below"} ${number(level)}`;
+  const rsi = rsiSignalPlot(p.config);
+  if (rsi) return `${rsi} ${number(value)} crossed ${p.signal.direction === "up" ? "above" : "below"} ${number(level)}`;
   const operand = p.config.template.family === 2 ? "Fast SMA" : "Close";
   const comparison = p.config.template.family === 3 ? "versus prior close" : p.signal.direction === "up" ? "above" : "below";
   const gap = p.signal.evidence.gap;
@@ -358,6 +359,5 @@ function ModelSummary({ title, slice }: { title: string; slice: BacktestResult["
     <dl><div><dt>Net price return</dt><dd>{slice.return === null ? "—" : pct.format(slice.return)}</dd></div>
       <div><dt>Ending equity</dt><dd>{price(slice.endEquity)}</dd></div>
       <div><dt>Max drawdown</dt><dd>{pct.format(slice.maxDrawdown)}</dd></div>
-      <div><dt>Frictionless buy &amp; hold</dt><dd>{slice.benchmarkReturn === null ? "—" : pct.format(slice.benchmarkReturn)}</dd></div>
       <div><dt>Closed trades</dt><dd>{slice.closedTrades}</dd></div></dl></>;
 }

@@ -92,7 +92,7 @@ function assertLayout(layout, { record, profile, expected, code = false, excerpt
   } else {
     if (!layout.hasCanvas || !regions.status.text.includes(expected.day) || !regions.basis.text.includes("USD split-only")) fail("capture-chart-label-mismatch");
     if (expected.phase === "pre-signal" ? (regions.stats || regions.marker || !regions.reveal.text.includes("No signal revealed")) :
-      (!regions.stats || !regions.reveal.text.includes(p.signal.day) || !regions.reveal.text.includes(p.config.template.family === 4 ? "RSI 14" : "USD"))) fail("capture-evidence-label-mismatch");
+      (!regions.stats || !regions.reveal.text.includes(p.signal.day) || !regions.reveal.text.includes(p.config.template.family === 5 ? "RSI SMA 14" : p.config.template.family === 4 ? "RSI 14" : "USD"))) fail("capture-evidence-label-mismatch");
     if (expected.day === p.signal.day && expected.order === "pending" && !regions.stats.text.includes("pending")) fail("capture-pending-label-mismatch");
     if (Boolean(regions.forward) !== Boolean(p.simulation.h && expected.day === p.simulation.h)) fail("capture-forward-label-mismatch");
     for (const key of ["stats", "forward", "marker"]) {

@@ -5,6 +5,7 @@ import StudyWorker from "@invinite-org/chartlang-host-worker/worker-boot?worker"
 import type { DailyCandle } from "./daily-ohlc";
 import type { CandleEvent, RunnerEmissions } from "@invinite-org/chartlang-adapter-kit";
 import type { CasePayload } from "./scanner-case";
+import { rsiSignalPlot } from "./signal-catalog";
 import { makeScreenContext, screenBundle, verifyScreenArtifact } from "./signal-evaluation";
 import { createCaseReplay, createReplay, DEMO_REPLAY, replayTimeWindow, type CaseReplaySnapshot, type ReplayConfig, type ReplaySnapshot } from "./replay";
 import { DEFAULT_FAST_LENGTH, historyFrom, readStudy, type FastLength, type StudyReadings } from "./study";
@@ -23,7 +24,7 @@ async function loadStudy(signal: AbortSignal): Promise<HostCompiledScript> {
   return { moduleSource: await script.text(), manifest: await manifest.json() };
 }
 
-export const CASE_PLOT_COLORS = { "Rule level": "#c78637", "Fast SMA": "#299fac", "RSI 14": "#9887ef" } as const;
+export const CASE_PLOT_COLORS = { "Rule level": "#c78637", "Fast SMA": "#299fac", "RSI 14": "#9887ef", "RSI SMA 14": "#e8bc71" } as const;
 
 async function loadCaseStudy(payload: CasePayload, signal: AbortSignal): Promise<HostCompiledScript> {
   const response = await fetch(`${import.meta.env.BASE_URL}study/daily-screens-v1.json`, { signal });
@@ -186,7 +187,7 @@ export function mountChart(container: HTMLElement, rows: readonly DailyCandle[],
       onRenderError: fail,
       onAxes(info) {
         if (info.paneKey === "overlay") axis = info;
-        if (info.paneKey === "rsi" || caseReplay && caseReplay.payload.config.template.family !== 4 && info.paneKey === "overlay") bottom = info.cssRect.y + info.cssRect.height;
+        if (info.paneKey === "rsi" || caseReplay && !rsiSignalPlot(caseReplay.payload.config) && info.paneKey === "overlay") bottom = info.cssRect.y + info.cssRect.height;
         if (stagedAxes) stagedAxes.push(info);
         else opts.onAxes(info);
       },

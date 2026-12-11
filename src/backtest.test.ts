@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { evaluateBacktest } from "../scripts/backtest-case.mjs";
 import { fixtureSnapshot } from "../scripts/daily-input.mjs";
 import { digest } from "../scripts/local-records.mjs";
-import { backtestWindow, bracketTrigger, simulateBacktest } from "./backtest.ts";
+import { backtestWindow, bracketTrigger, simulateBacktest, storedBacktestOptions } from "./backtest.ts";
 import { FIXTURE_DAY } from "./scanner-fixture.ts";
 import { resolveConfig, type Direction } from "./signal-catalog.ts";
 import type { ScreenStep } from "./signal-evaluation.ts";
@@ -28,6 +28,28 @@ function scenario(dir: Direction, hits: Record<string, Direction>, prices: Recor
   });
   return { config: cfg(dir), sessions, bars, steps, d, h: horizon };
 }
+
+test("dated RSI study keeps its own full D-only evaluation window, separate from frozen cases", () => {
+  const extended = Array.from({ length: 1_355 }, (_, i) => {
+    const day = new Date(Date.UTC(2021, 0, i + 1)).toISOString().slice(0, 10);
+    return { day, openAt: `${day}T14:30:00Z`, closeAt: `${day}T21:00:00Z` };
+  });
+  const config = resolveConfig("rsi-14-sma-14-up");
+  const cutoff = extended[1354].day;
+  const studyStart = extended[100].day;
+  const bars = extended.map(({ day, closeAt }) => ({ day, open: 100, high: 100, low: 100, close: 100, volume: 1000, state: "final" as const, availableAt: closeAt, revision: "test" }));
+  const steps = bars.slice(100).map(({ day }) => ({ day, eligibility: "eligible" as const, events: [] }));
+  const input = { config, sessions: extended, bars, steps, d: cutoff };
+  const study = simulateBacktest({ ...input, studyStart });
+  assert.equal(study.baseline.status, "complete");
+  assert.equal(study.baseline.start, studyStart);
+  assert.equal(study.baseline.rows.length, 1255);
+  assert.equal(study.model.evaluationSessions, 1255);
+  assert.equal(simulateBacktest(input).baseline.rows.length, 252);
+  assert.throws(() => storedBacktestOptions(study.model), /invalid-backtest-model/);
+  assert.throws(() => simulateBacktest({ ...input, studyStart: extended[99].day }), /backtest-insufficient-history/);
+  assert.throws(() => simulateBacktest({ ...input, studyStart, h: cutoff }), /unsupported-backtest-study/);
+});
 
 test("long: next scheduled open, friction, opposite base exit, realized ledger and benchmark", () => {
   const { baseline: b } = simulateBacktest(scenario("up", { "2026-04-16": "up", "2026-04-17": "down" },

@@ -44,6 +44,7 @@ try {
     width: innerWidth, document: document.documentElement.scrollWidth,
     marker: document.querySelectorAll("[data-signal-id]").length,
     stats: document.querySelectorAll("[data-case-stats]").length,
+    hasReplayBenchmark: [...document.querySelectorAll("[data-case-stats]")].some(section => /buy\s*(?:&|and|-)\s*hold/i.test(section.textContent ?? "")),
     logo: document.querySelector(".identity img")?.naturalWidth,
     text: document.querySelector(".case-evidence")?.textContent,
     range: document.querySelector(".case-range")?.textContent,
@@ -79,6 +80,7 @@ try {
     assert.equal(after.order, "pending"); assert.equal(after.ended, true);
     assert.ok(after.yMax > pre.yMax, "D's price scale should expand only after D commits");
     assert.equal(painted.marker, 1); assert.equal(painted.stats, 1); assert.equal(painted.document, width);
+    assert.equal(painted.hasReplayBenchmark, false);
     assert.match(painted.text, /USD 103\.00 above USD 100\.00/); assert.match(painted.label, /Chartlang Lab synthetic fixture/);
     await page(() => document.querySelector(".case-plot").focus());
     await cmd("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
@@ -103,7 +105,9 @@ try {
   assert.equal((await measure()).stats, 1);
   await button("Step one session"); await view("2026-04-23");
   await button("Step one session"); assert.equal((await view("2026-04-24")).ended, true);
-  assert.equal((await measure()).stats, 2);
+  const forwardSummary = await measure();
+  assert.equal(forwardSummary.stats, 2);
+  assert.equal(forwardSummary.hasReplayBenchmark, false);
   await button("Back to scanner");
   const partial = structuredClone(bundle.scan.payload);
   partial.status = "partial";
