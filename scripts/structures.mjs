@@ -282,37 +282,133 @@ export function structureDisplayPayload(snapshot, datasetId, listing, bars) {
     data: { sessions: bars.map(bar => ({ day: bar.day })) } };
 }
 
-async function main(args) {
-  const { values } = parseArgs({ args, options: {
-    dataset: { type: "string" }, rights: { type: "string" }, out: { type: "string" },
-    symbols: { type: "string" }, top: { type: "string", default: "8" }, review: { type: "boolean" },
-    "allow-paid-review": { type: "boolean" }, "scan-only": { type: "boolean" }, mode: { type: "string", default: "all" },
-    "zone-options": { type: "string" }, preset: { type: "string", default: "default" }, approvals: { type: "string" }, "confirm-display": { type: "boolean" },
-    audience: { type: "string", default: "private" }, channel: { type: "string", default: "local" },
-    territory: { type: "string", default: "local" }, purpose: { type: "string", default: "structure-review" },
-  } });
-  if (!values.dataset || !values.rights || !values.out) fail("usage: pnpm structures --dataset <id> --rights <file> --out <dir> [--mode zones] [--zone-options <json>] [--scan-only]");
+const USAGE = "usage: pnpm structures --dataset <id> --rights <file> --out <dir> [--mode zones] [--zone-options <json>] [--scan-only]";
+const STRUCTURE_OPTIONS = {
+  dataset: { type: "string" }, rights: { type: "string" }, out: { type: "string" },
+  symbols: { type: "string" }, top: { type: "string", default: "8" }, review: { type: "boolean" },
+  "allow-paid-review": { type: "boolean" }, "scan-only": { type: "boolean" }, mode: { type: "string", default: "all" },
+  "zone-options": { type: "string" }, preset: { type: "string", default: "default" }, approvals: { type: "string" }, "confirm-display": { type: "boolean" },
+  audience: { type: "string", default: "private" }, channel: { type: "string", default: "local" },
+  territory: { type: "string", default: "local" }, purpose: { type: "string", default: "structure-review" },
+};
+
+/** Parses and refuses a run before any dataset, rights file or renderer is touched. */
+export function parseStructureArgs(args) {
+  const { values } = parseArgs({ args, options: STRUCTURE_OPTIONS });
+  if (!values.dataset || !values.rights || !values.out) fail(USAGE);
   if (values.preset !== "default") fail("unsupported-zone-preset: shared contract exposes default only; use explicit zone-options");
   if (values.review && !values["allow-paid-review"]) fail("paid-review-needs-explicit-allow-paid-review");
   if (values.review && values["scan-only"]) fail("scan-only-cannot-review-images");
   const top = Number(values.top);
   if (!Number.isSafeInteger(top) || top < 1 || top > 50) fail("invalid-structure-top");
-  const engine = await engineIdentity();
-  const localPackageClosure = await installedScannerClosure();
-  const template = { sourcePath: SOURCE_PATH,
-    sourceHash: textDigest(await readFile(new URL(`../${SOURCE_PATH}`, import.meta.url), "utf8")) };
+  const wanted = values.symbols ? new Set(values.symbols.split(",").map(s => s.trim().toUpperCase())) : null;
+  const use = { audience: values.audience, channel: values.channel, territory: values.territory,
+    purpose: values.purpose, disclosures: ["still", "market-values", "code"] };
+  return { values, top, wanted, use };
+}
+
+const templateHash = async () => textDigest(await readFile(new URL(`../${SOURCE_PATH}`, import.meta.url), "utf8"));
+
+/** Engine, package closure and template identity, captured once and rechecked before the report. */
+async function captureProvenance() {
+  return { engine: await engineIdentity(), localPackageClosure: await installedScannerClosure(),
+    template: { sourcePath: SOURCE_PATH, sourceHash: await templateHash() } };
+}
+
+async function assertProvenanceUnchanged({ engine, localPackageClosure, template }) {
+  if (canonicalJson(await engineIdentity()) !== canonicalJson(engine)) fail("structure-engine-changed-during-run");
+  if ((await installedScannerClosure()).closureHash !== localPackageClosure.closureHash) fail("structure-package-closure-changed-during-run");
+  if (await templateHash() !== template.sourceHash) fail("structure-template-changed-during-run");
+}
+
+/** Reads the entitled snapshot and shortlists the strongest structures. */
+async function scanPhase({ values, top, wanted }) {
   const snapshot = (await readDailyInput(values.dataset)).payload;
   const rights = await boundedJson(resolve(values.rights), 16_384);
   requirePrivateEntitlement(snapshot.source, rights);
-  const wanted = values.symbols ? new Set(values.symbols.split(",").map(s => s.trim().toUpperCase())) : null;
-  const options = values["zone-options"] ? JSON.parse(values["zone-options"]) : undefined;
-  const { found, barsOf, coverage, options: canonical, mode } = scanStructures(snapshot, { mode: values.mode, options, symbols: wanted });
+  const explicitOptions = values["zone-options"] ? JSON.parse(values["zone-options"]) : undefined;
+  const scan = scanStructures(snapshot, { mode: values.mode, options: explicitOptions, symbols: wanted });
   const unknownSymbols = wanted ? [...wanted].filter(symbol => !snapshot.selection.ranked.some(row => row.symbol === symbol)).sort() : [];
-  const picked = shortlistStructures(found, { top: wanted ? wanted.size : top, minScore: wanted ? 0 : MIN_SCORE });
+  const picked = shortlistStructures(scan.found, { top: wanted ? wanted.size : top, minScore: wanted ? 0 : MIN_SCORE });
   for (const row of picked) row.headline = headline(row.symbol, row);
+  return { ...scan, snapshot, rights, explicitOptions, unknownSymbols, picked };
+}
+
+/** Renders one chart card, its code card and its sidecars into the staging folder. */
+async function renderStructureCard({ out, row, bars, closeAt, logo, snapshot, template }) {
+  const drawn = await drawStructure(bars.map(bar => ({ ...bar, closeAt: closeAt.get(bar.day) })), row);
+  const source = drawn.source;
+  if (textDigest(source) !== template.sourceHash) fail("structure-template-changed-during-run");
+  if (row.kind === "zone" ? !drawn.zone : drawn.lines.length !== (row.kind === "channel" ? 2 : 1)) fail("structure-script-drew-nothing");
+  // The picture must show what the rules found.
+  if (row.kind === "zone" && Math.abs(drawn.zone.anchors[0].price - row.zone.top) > 1e-9) fail("structure-zone-differs-from-script");
+  if (row.kind !== "zone" && Math.abs(drawn.lines[0].anchors[0].price - row.line.a.price) > 1e-9) fail("structure-line-differs-from-script");
+  if (row.kind === "zone") shadedStartIndex(bars, row, drawn);
+  row.headline = headline(row.symbol, row);
+  const stem = `${snapshot.request.session}-${row.symbol.toLowerCase()}-structure`;
+  row.file = `${stem}.png`;
+  await screenshot(chartCard({ logo, symbol: row.symbol, structure: row, bars, drawn, attribution: `${snapshot.source.attribution} · ${snapshot.basis.prices}` }), join(out, row.file));
+  const sourceLines = source.split("\n");
+  const from = sourceLines.findIndex(line => line.includes("const start = {")) + 1;
+  const through = sourceLines.findIndex(line => line.includes("if (selected === undefined) rectangle.remove()")) + 1;
+  if (row.kind === "zone" && (from < 1 || through < from)) fail("structure-code-excerpt-missing");
+  await screenshot(codeCard({ logo, source, sourcePath: SOURCE_PATH,
+    title: row.kind === "zone" ? "CONFIRMATION GEOMETRY · EXACT EXCERPT" : "THE CODE THAT DRAWS IT",
+    lineRange: row.kind === "zone" ? { from, through } : undefined }), join(out, `${stem}-code.png`));
+  await writeFile(join(out, `${stem}.chart.ts`), source, { flag: "wx" });
+  await writeFile(join(out, `${stem}-inputs.json`), `${JSON.stringify(inputsFor(row, bars.length - 1), null, 2)}\n`, { flag: "wx" });
+  await writeFile(join(out, `${stem}-alt.txt`), `${altText(row, snapshot.request.session)}\n`, { flag: "wx" });
+}
+
+async function renderPhase({ out, picked, barsOf, snapshot, template, approve }) {
+  const logo = `data:image/png;base64,${(await readFile(new URL("../public/chartlang-logo.png", import.meta.url))).toString("base64")}`;
+  const closeAt = new Map(snapshot.calendar.sessions.map(row => [row.day, row.closeAt]));
+  for (const row of picked) {
+    await renderStructureCard({ out, row, bars: barsOf.get(row.symbol).bars, closeAt, logo, snapshot, template });
+    row.display = approve(row);
+  }
+}
+
+/** Paid, explicitly allowed model review; a rejected card is deleted, not left lying around. */
+async function reviewPhase(out, picked) {
+  if (!process.env.ANTHROPIC_API_KEY) fail("review needs ANTHROPIC_API_KEY in the environment");
+  const { default: Anthropic } = await import("@anthropic-ai/sdk");
+  const client = new Anthropic();
+  const verdicts = await Promise.all(picked.map(row => reviewCard(client, join(out, row.file), row).catch(error => ({ keep: false, clarity: 0, reason: `review failed: ${error.message}`, hook: "" }))));
+  picked.forEach((row, k) => { row.review = verdicts[k]; });
+  for (const row of picked) {
+    if (!row.review.keep || row.review.clarity < MIN_CLARITY) { await rm(join(out, row.file), { force: true }); row.file = null; }
+  }
+}
+
+export function buildStructureReport({ values, scan, provenance, kept }) {
+  const { snapshot, rights, explicitOptions, unknownSymbols, picked, found, coverage, options: canonical, mode } = scan;
+  return { schema: 1, datasetId: values.dataset, session: snapshot.request.session, asOf: snapshot.request.cutoff,
+    source: snapshot.source, adjustment: snapshot.basis, snapshotStatus: snapshot.status,
+    engine: provenance.engine, localPackageClosure: provenance.localPackageClosure, template: provenance.template,
+    mode, preset: values.preset, explicitOverrides: explicitOptions ?? {}, options: canonical, rightsReceipt: digest(rights),
+    expected: snapshot.selection.ranked.length, evaluated: coverage.evaluated.length, coverage, unknownSymbols,
+    found: found.length, rendered: picked.filter(row => row.file !== undefined).length, kept: kept.length,
+    prefixChecked: true, ranking: "frozen options; engine touch count/span plus market-cap rank; proximity <= one current Wilder ATR; not an enter/exit alert",
+    structures: picked.map(row => ({ ...row, headline: headline(row.symbol, row) })) };
+}
+
+function printReport(report, picked) {
+  console.log(`Structures for ${report.session}: ${report.found} found in ${report.evaluated} stocks, ${report.rendered} rendered, ${report.kept} kept`);
+  for (const row of picked) {
+    const verdict = row.review ? `  ${row.file ? "KEEP" : "DROP"} ${row.review.clarity}/10 ${row.review.reason}` : "";
+    console.log(`  ${row.symbol.padEnd(6)} #${String(row.rank).padEnd(4)} ${row.headline}  (score ${row.score.toFixed(1)})${verdict}`);
+    if (row.review?.hook && row.file) console.log(`         hook: ${row.review.hook}`);
+  }
+}
+
+async function main(args) {
+  const parsed = parseStructureArgs(args);
+  const { values, use } = parsed;
+  const provenance = await captureProvenance();
+  const scan = await scanPhase(parsed);
+  const { snapshot, rights, picked, barsOf } = scan;
   const approvals = values.approvals ? await boundedJson(resolve(values.approvals), 262_144) : [];
-  const use = { audience: values.audience, channel: values.channel, territory: values.territory,
-    purpose: values.purpose, disclosures: ["still", "market-values", "code"] };
   const approve = row => {
     requirePrivateEntitlement(snapshot.source, rights);
     const { bars, listingId } = barsOf.get(row.symbol);
@@ -330,69 +426,17 @@ async function main(args) {
   const out = await mkdtemp(join(dirname(destination), `.${basename(destination)}-staging-`));
   let finalized = false;
   try {
-    const logo = `data:image/png;base64,${(await readFile(new URL("../public/chartlang-logo.png", import.meta.url))).toString("base64")}`;
-    const closeAt = new Map(snapshot.calendar.sessions.map(row => [row.day, row.closeAt]));
-    for (const row of values["scan-only"] ? [] : picked) {
-      const { bars } = barsOf.get(row.symbol);
-      const drawn = await drawStructure(bars.map(bar => ({ ...bar, closeAt: closeAt.get(bar.day) })), row);
-      const source = drawn.source;
-      if (textDigest(source) !== template.sourceHash) fail("structure-template-changed-during-run");
-      if (row.kind === "zone" ? !drawn.zone : drawn.lines.length !== (row.kind === "channel" ? 2 : 1)) fail("structure-script-drew-nothing");
-      // The picture must show what the rules found.
-      if (row.kind === "zone" && Math.abs(drawn.zone.anchors[0].price - row.zone.top) > 1e-9) fail("structure-zone-differs-from-script");
-      if (row.kind !== "zone" && Math.abs(drawn.lines[0].anchors[0].price - row.line.a.price) > 1e-9) fail("structure-line-differs-from-script");
-      if (row.kind === "zone") shadedStartIndex(bars, row, drawn);
-      row.headline = headline(row.symbol, row);
-      const stem = `${snapshot.request.session}-${row.symbol.toLowerCase()}-structure`;
-      row.file = `${stem}.png`;
-      await screenshot(chartCard({ logo, symbol: row.symbol, structure: row, bars, drawn, attribution: `${snapshot.source.attribution} · ${snapshot.basis.prices}` }), join(out, row.file));
-      const sourceLines = source.split("\n");
-      const from = sourceLines.findIndex(line => line.includes("const start = {")) + 1;
-      const through = sourceLines.findIndex(line => line.includes("if (selected === undefined) rectangle.remove()")) + 1;
-      if (row.kind === "zone" && (from < 1 || through < from)) fail("structure-code-excerpt-missing");
-      await screenshot(codeCard({ logo, source, sourcePath: SOURCE_PATH,
-        title: row.kind === "zone" ? "CONFIRMATION GEOMETRY · EXACT EXCERPT" : "THE CODE THAT DRAWS IT",
-        lineRange: row.kind === "zone" ? { from, through } : undefined }), join(out, `${stem}-code.png`));
-      await writeFile(join(out, `${stem}.chart.ts`), source, { flag: "wx" });
-      await writeFile(join(out, `${stem}-inputs.json`), `${JSON.stringify(inputsFor(row, bars.length - 1), null, 2)}\n`, { flag: "wx" });
-      await writeFile(join(out, `${stem}-alt.txt`), `${altText(row, snapshot.request.session)}\n`, { flag: "wx" });
-      row.display = approve(row);
-    }
-
-    if (values.review && picked.length) {
-      if (!process.env.ANTHROPIC_API_KEY) fail("review needs ANTHROPIC_API_KEY in the environment");
-      const { default: Anthropic } = await import("@anthropic-ai/sdk");
-      const client = new Anthropic();
-      const verdicts = await Promise.all(picked.map(row => reviewCard(client, join(out, row.file), row).catch(error => ({ keep: false, clarity: 0, reason: `review failed: ${error.message}`, hook: "" }))));
-      picked.forEach((row, k) => { row.review = verdicts[k]; });
-      // Cleanup: a card the review rejects is deleted, not left lying around.
-      for (const row of picked) {
-        if (!row.review.keep || row.review.clarity < MIN_CLARITY) { await rm(join(out, row.file), { force: true }); row.file = null; }
-      }
-    }
+    if (!values["scan-only"]) await renderPhase({ out, picked, barsOf, snapshot, template: provenance.template, approve });
+    if (values.review && picked.length) await reviewPhase(out, picked);
     const kept = picked.filter(row => row.file);
     requirePrivateEntitlement(snapshot.source, rights);
     for (const row of kept) row.display = approve(row);
-    if (canonicalJson(await engineIdentity()) !== canonicalJson(engine)) fail("structure-engine-changed-during-run");
-    if ((await installedScannerClosure()).closureHash !== localPackageClosure.closureHash) fail("structure-package-closure-changed-during-run");
-    if (textDigest(await readFile(new URL(`../${SOURCE_PATH}`, import.meta.url), "utf8")) !== template.sourceHash) fail("structure-template-changed-during-run");
-    const report = { schema: 1, datasetId: values.dataset, session: snapshot.request.session, asOf: snapshot.request.cutoff,
-      source: snapshot.source, adjustment: snapshot.basis, snapshotStatus: snapshot.status,
-      engine, localPackageClosure, template,
-      mode, preset: values.preset, explicitOverrides: options ?? {}, options: canonical, rightsReceipt: digest(rights),
-      expected: snapshot.selection.ranked.length, evaluated: coverage.evaluated.length, coverage, unknownSymbols,
-      found: found.length, rendered: picked.filter(row => row.file !== undefined).length, kept: kept.length,
-      prefixChecked: true, ranking: "frozen options; engine touch count/span plus market-cap rank; proximity <= one current Wilder ATR; not an enter/exit alert",
-      structures: picked.map(row => ({ ...row, headline: headline(row.symbol, row) })) };
+    await assertProvenanceUnchanged(provenance);
+    const report = buildStructureReport({ values, scan, provenance, kept });
     await writeFile(join(out, "structures.json"), `${JSON.stringify(report, null, 2)}\n`, { flag: "wx" });
     await rename(out, destination);
     finalized = true;
-    console.log(`Structures for ${report.session}: ${report.found} found in ${report.evaluated} stocks, ${report.rendered} rendered, ${report.kept} kept`);
-    for (const row of picked) {
-      const verdict = row.review ? `  ${row.file ? "KEEP" : "DROP"} ${row.review.clarity}/10 ${row.review.reason}` : "";
-      console.log(`  ${row.symbol.padEnd(6)} #${String(row.rank).padEnd(4)} ${row.headline}  (score ${row.score.toFixed(1)})${verdict}`);
-      if (row.review?.hook && row.file) console.log(`         hook: ${row.review.hook}`);
-    }
+    printReport(report, picked);
   } finally {
     if (!finalized) {
       await rm(out, { recursive: true, force: true });

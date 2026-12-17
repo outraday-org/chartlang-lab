@@ -11,9 +11,14 @@ export const DISCLOSURES = Object.freeze(["still", "video", "market-values", "ra
 const text = value => typeof value === "string" && value.trim().length > 0 && value.length <= 512;
 const supported = list => Array.isArray(list) && list.length > 0 && list.every(x => DISCLOSURES.includes(x));
 
-export function evaluateDisplayRights(payload, use, { approvals = [], confirmed = false, now = Date.now() } = {}) {
+/** A use names its audience, the disclosures it makes, and its channel/territory/purpose. */
+export function assertUse(use) {
   if (!use || !["private", "public"].includes(use.audience) || !supported(use.disclosures) ||
     ![use.channel, use.territory, use.purpose].every(text)) fail("export-use-required");
+}
+
+export function evaluateDisplayRights(payload, use, { approvals = [], confirmed = false, now = Date.now() } = {}) {
+  assertUse(use);
   if (use.audience === "public" && (payload.scanStatus !== "complete" || payload.simulation.baseline.status !== "complete" ||
     payload.simulation.forward && payload.simulation.forward.status !== "complete")) fail("partial-case-not-public");
   if (payload.source.kind === "synthetic") {
@@ -25,8 +30,7 @@ export function evaluateDisplayRights(payload, use, { approvals = [], confirmed 
 
 /** Shared licence gate for cases AND causal structure receipts; no backtest invented. */
 export function evaluateScopedDisplayRights(payload, use, { approvals = [], confirmed = false, now = Date.now() } = {}) {
-  if (!use || !["private", "public"].includes(use.audience) || !supported(use.disclosures) ||
-    ![use.channel, use.territory, use.purpose].every(text)) fail("export-use-required");
+  assertUse(use);
   if (payload.source.kind !== "real" || !confirmed) fail("operator-display-confirmation-required");
   if (!Array.isArray(approvals) || !approvals.length || approvals.length > 50) fail("real-display-approval-required");
   const slices = [{ revision: payload.source.revision, datasetId: payload.datasetId, sessions: payload.data.sessions }];

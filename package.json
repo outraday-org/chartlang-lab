@@ -18,7 +18,7 @@
     "scanner-case": "node scripts/select-scanner-case.mjs",
     "capture-case": "node scripts/capture-scanner-case.mjs",
     "dev": "pnpm study:compile && vite --host 127.0.0.1",
-    "test": "node --test src/*.test.ts",
+    "test": "node --test src/*.test.ts scripts/structures.test.mjs scripts/case-permissions.test.mjs",
     "test:browser": "node scripts/check-scanner-browser.mjs"
   },
   "dependencies": {

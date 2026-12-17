@@ -48,8 +48,6 @@ export type Structure = {
   channelOffset?: number;
   /** Move into the structure from the 60-session extreme on the other side. */
   swing: number;
-  /** Times a close went through a zone since its first touch. 0 = it held every time. */
-  crossings?: number;
 };
 
 export const STRUCTURE_LOOKBACK = 252;
@@ -99,7 +97,7 @@ function distinctTouches(points: readonly Pivot[], side: Side): Touch[] {
   return out.map(({ i, day, price }) => ({ i, day, price }));
 }
 
-type Context = { bars: readonly SetupBar[]; last: number; atr: number; close: number; previous: number; start: number };
+type Context = { bars: readonly SetupBar[]; last: number; atr: number; close: number; previous: number };
 
 function eventAt(ctx: Context, side: Side, levelNow: number, levelBefore: number): StructureEvent | null {
   const { close, previous, atr } = ctx;
@@ -144,7 +142,7 @@ export function findZoneStructures(bars: readonly SetupBar[], options?: SupportR
   if (frame.status !== "ready" || !frame.atr || bars.length < 2) return [];
   const last = bars.length - 1;
   const close = bars[last].close;
-  const ctx: Context = { bars, last, atr: frame.atr, close, previous: bars[last - 1].close, start: 0 };
+  const ctx: Context = { bars, last, atr: frame.atr, close, previous: bars[last - 1].close };
   const selected = [...frame.zones.map(zone => ({ zone, event: "test" as const })),
     ...frame.events.map(terminal => ({ zone: terminal.zone, event: "break" as const }))];
   return selected.flatMap(({ zone, event }) => {
@@ -233,8 +231,7 @@ export function findStructures(bars: readonly SetupBar[], options?: SupportResis
   if (bars.length < STRUCTURE_REQUIRED_BARS) return zones;
   const atr = atr14(bars);
   if (!(atr > 0)) return zones;
-  const start = last - STRUCTURE_LOOKBACK;
-  const ctx: Context = { bars, last, atr, close: bars[last].close, previous: bars[last - 1].close, start };
-  const pivots = findPivots(bars, start);
+  const ctx: Context = { bars, last, atr, close: bars[last].close, previous: bars[last - 1].close };
+  const pivots = findPivots(bars, last - STRUCTURE_LOOKBACK);
   return [...zones, ...findLines(ctx, pivots)].sort((x, y) => y.score - x.score);
 }
