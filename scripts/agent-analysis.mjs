@@ -60,9 +60,17 @@ export async function agentSourceIdentity() {
     const bytes = await readFile(path);
     packages[part] = { version: JSON.parse(bytes).version, manifestHash: textDigest(bytes), entryHash: textDigest(await readFile(new URL(entry))) };
   }
-  const { stdout } = await exec("git", ["rev-parse", "HEAD"], { cwd: labRoot, timeout: 5000 });
+  let revision = (process.env.CHARTLANG_RELEASE_SHA ?? "").trim();
+  if (!revision) {
+    try {
+      const { stdout } = await exec("git", ["rev-parse", "HEAD"], { cwd: labRoot, timeout: 5000 });
+      revision = stdout.trim();
+    } catch {
+      revision = (await readFile(join(labRoot, ".release-sha"), "utf8").catch(() => "staged-release")).trim();
+    }
+  }
   const closure = await installedScannerClosure();
-  return { contract: AGENT_CONTRACT, revision: stdout.trim(), filesDigest: digest(files), packages, closureHash: closure.closureHash,
+  return { contract: AGENT_CONTRACT, revision, filesDigest: digest(files), packages, closureHash: closure.closureHash,
     delivery: "development-source-witness" };
 }
 
