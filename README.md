@@ -57,7 +57,11 @@ The Chartlang worker evaluates the crossing and emits only on the confirmed clos
 
 The Lab vendors the runtime dependency closure of the MIT-licensed [upstream WebGL example](https://github.com/outraday-org/chartlang/tree/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/examples/webgl-adapter/src) at `9091d63882fadcef8f1d41e9d007b3d0fea0d2ec`, with its [original licence](src/vendor/webgl/LICENSE) and source headers. Lab changes are limited to mandatory WebGL2, container resizing and axis observation, atomic history replacement preserving the view, confirmed replay appends, a selectable close-only adapter mode (not used by the candle demo), fixed RSI scale, input capability and legible line/axis styles. The upstream multipane renderer and its pan/zoom/reset controller are reused. The sibling 2D layer draws text labels; it is not a fallback chart.
 
-The mount follows the pinned [React starter adapter seam](https://github.com/outraday-org/chartlang/blob/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/apps/react-starter/src/lib/chart/activeAdapter.ts) and the [published module Worker convention](https://github.com/outraday-org/chartlang/blob/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/packages/host-worker/scripts/buildWorkerBoot.ts). The [Lab study](examples/trend-and-momentum.chart.ts) adapts the upstream [explicit pane routing](https://github.com/outraday-org/chartlang/blob/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/examples/scripts/explicit-pane-routing.chart.ts) example. The lockfile pins compiler 1.16.1, core and runtime 1.15.0, adapter-kit 1.13.0 and host-worker 1.7.1.
+The mount follows the pinned [React starter adapter seam](https://github.com/outraday-org/chartlang/blob/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/apps/react-starter/src/lib/chart/activeAdapter.ts) and the [published module Worker convention](https://github.com/outraday-org/chartlang/blob/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/packages/host-worker/scripts/buildWorkerBoot.ts). The [Lab study](examples/trend-and-momentum.chart.ts) adapts the upstream [explicit pane routing](https://github.com/outraday-org/chartlang/blob/9091d63882fadcef8f1d41e9d007b3d0fea0d2ec/examples/scripts/explicit-pane-routing.chart.ts) example. The lockfile pins registry compiler 1.17.0, core and runtime 1.16.0, adapter-kit 1.13.0 and host-worker 1.8.0. Scanner bundles are generated locally from that exact installed closure; their `local-development` provenance describes generation, not unpublished dependency versions. Older case receipts retain the package/artifact identities actually used at their dates.
+
+### Development artifact refresh
+
+Unreleased zone development may explicitly adopt the already-built public compiler/core/runtime/host-worker/adapter-kit package directories locally. Such workspace links are **not published pins** and a clean frozen install does not acquire their new exports. Keep the original link targets for scoped rollback; never edit the pnpm store or relax the package/source/module guards. After a reviewed closure change, run `node scripts/compile-study.mjs --refresh-scanner-artifacts` from the Lab root. This explicit producer regenerates only the catalogue's artifact metadata and ordinary synthetic study/scanner bundles in a fresh module graph; it builds no package, fetches no data and publishes nothing. The generated catalogue records **local-development** provenance, compiler-tool versions and exact manifest/entry/dist hashes for the five-package transitive closure. `compileScreens` refuses any mismatch, even when version numbers stay the same. Existing dated records retain their old identity; they are not silently relabelled. Keep the verified old catalogue/bundle receipt separately before an intentional refresh, then discover a fresh machine capability/config pin. Final release availability is a separate gate.
 
 ## Scanner and case replay
 
@@ -103,6 +107,78 @@ The local prerequisites are Chrome with WebGL2 and FFmpeg with `libx264` and FFp
 
 For real data, both `--use private` and `--use public` require an explicit private output directory outside this repository, applicable `--rights` (and `--forward-rights` for an extension), and operator-confirmed `--approvals` and `--confirm-display`. Supply the exact `--channel`, `--territory`, and `--purpose` (defaults describe local case review only). Approval is checked for each disclosure type before the browser opens and again before finalizing; public output cannot use a partial case. An operator can reference an existing standing approval in the scoped records rather than re-seeking approval for each ticker, but that is not a license grant from this repository. Private capture pixels omit the feed name; the case, manifest linkage and rights checks still retain provenance. Public capture retains attribution and does not authorize automatic posting.
 
+## Bounded machine analysis
+
+`pnpm agent-analysis [--config /private/operator-config.json]` is a one-request,
+stdin-JSON/stdout-JSON facade, contract `lab-analysis/1`. Run from the Lab root.
+First send `{"contract":"lab-analysis/1","command":"capabilities"}`. Its source
+witness pins the current commit, canonical source-file digest, installed package
+versions/entry hashes, the upstream's complete installed closure hash and existing
+frozen scanner bundle. The bundle also passes the upstream transitive-closure guard.
+This is explicitly a
+**development witness**, not an immutable production release. A release must include
+`public/study/daily-screens-v1.json` and the verified full dependency closure; do not
+silently rebuild a mismatching module or accept a workspace link as a release pin.
+
+For `analyze` or `simulate`, send the exact discovered `pin`, a frozen `datasetId`,
+`listingId` (not ticker), registered `templateId`, its `configHash`, `timeframe:"1d"`,
+optional boolean `rvol`, and `contextBars` (1–32, default 5). Each template's
+`variants` carries BOTH modifier choices, their exact config hashes and required
+history, derived through the existing `configDigest` owner rather than a second
+hash scheme. The operator first stages the SAME collected snapshot with
+`storeDailyInput(snapshot, inputRoot)`; no analysis command fetches provider data.
+All request keys are closed; no source, script path, shell, arbitrary orders,
+optimization or future slice is accepted. Request/result limits are 16 KiB/1 MiB.
+
+The launcher-controlled config supplies `inputRoot`, `casesRoot`, `outputRoot`,
+current `privateRights`, `approvals`, `confirmed` and `use` (audience, channel,
+territory, purpose). Never expose config/roots/rights as model-selected arguments.
+The trusted process supervisor enforces deadline, cancellation, output budget,
+minimal environment and one-shot execution. No provider/model key is required.
+Real compute rights are rechecked; private numeric output is NOT public-display
+or derived-data redistribution clearance.
+
+Results bind every observation to dataset/config/listing, USD units, daily session,
+cutoff, calendar and split-adjustment basis. They distinguish hit, complete no-hit,
+partial input, warmup unavailable, volume unavailable and engine failure. No-hit
+context includes actual registered engine plot values and previous values, not
+reimplemented indicators. Gap/RVOL are event-only evidence; absent engine values
+are explicitly unavailable, not zero. Simulation calls `evaluateBacktest` with the
+existing fixed model, reports its costs, losses and pending final signals, and
+names incomplete/missing execution refusals. It is historical simulation, not the
+portfolio's prospective paper policy or a real fill.
+
+`capture` additionally takes an existing content-addressed `caseId` and discovered
+`profile` and must match the same dataset/config/listing/session. It composes the
+existing scoped current rights checks, genuine browser/FFmpeg capture and decoded
+frame checks, then reopens final files to verify format, dimensions and hashes.
+Only safe relative artifact references below the operator output root are returned;
+traversal and symlinks refuse. No path-only media success or paid `--review` path
+exists. The setup-only still renderer is **not advertised as a machine export**:
+it lacks the capture's scoped rights/decoded-frame contract. Optional causal zones
+are OFF unless trusted operator config supplies `zones: { enabled: true,
+receiptRoot, receiptFile, receiptSha256, closureHash, engineHash, templateHash,
+optionsHash }`. These are launcher pins, never model request fields. The facade
+checks the pinned upstream receipt, actual installed closure/engine/template,
+canonical sensitivity, distinct touches/confirmation anchor, actual source and
+all referenced asset hashes, including exact template inputs via the upstream
+`inputsFor` owner. Absent, incomplete, stale or mismatched evidence returns named
+`zones_unavailable` without affecting base analysis; source changes alone never
+enable the option. A matched receipt advertises **local-development-ready only**.
+`analyze`/`simulate` then include a same-snapshot zone projection from upstream
+`replayZones`: known bounds/IDs/touches/confirmation, canonical options, lifecycle,
+coverage/as-of and an independently replayed prefix. It neither adds a `zones`
+command nor offers zone media exports. A disappearance is not inferred as exit,
+role reversal, range or trading advice. Synthetic tests compare these bounds to
+actual compiled primitive drawings and check break/expiry/prefix/sensitivity.
+The receipt is prior local render evidence, NOT a new render or renewed licence.
+Linux/WebGL/MP4 target-host evidence, current real rights and immutable release
+delivery remain separate operational gates, not conclusions from unit tests.
+
+Run `TEST_TMP_ROOT=<private scratch directory> pnpm test:agent-analysis` for the
+co-located synthetic contract/engine/filesystem tests. They make no provider/model
+requests, publish nothing and grant no posting or portfolio authority.
+
 ## Task workflow
 
 Specs live under [`tasks/`](tasks/README.md); repository-root skills provide `/write-tasks`, `/validate-tasklist` and `/execute-tasklist`. Start a session in the Lab root to use them.
@@ -125,7 +201,23 @@ Real packages require a local operator rights record with `schema: 1`, exact `pr
 
 `pnpm setups --dataset <id> --rights <local-file>` lists stocks in a frozen snapshot that test or break a level you'd draw by hand: the past year's low or high (ignoring the last 40 sessions, and only if it was a turning point), or the edge of a 60-session range no wider than 15%. It's a shortlist to look at, not a signal or a backtest.
 
-`pnpm structures --dataset <id> --rights <local-file> --out <dir> [--symbols A,B] [--top n] [--review]` finds chart structure the last close tests or breaks: horizontal zones price turned at three or more times, trendlines through rising lows or falling highs, and channels around them ([rules](src/chart-structure.ts), fixed before any chart is seen). It keeps the strongest structure per stock, renders each card from what [structure](examples/templates/structure-v1.chart.ts) draws (and refuses if the drawing differs from the rules), and writes `structures.json`. With `--review` and `ANTHROPIC_API_KEY` set, Claude grades every card and the cards below 7/10 are deleted.
+`pnpm structures --dataset <id> --rights <local-file> --out <new-dir> [--mode zones] [--zone-options '<json>'] [--symbols A,B] [--top n] [--scan-only]` uses the **public causal Chartlang engine** for horizontal support/resistance bands; broad mode also preserves the existing trendline/channel rules. Options normalize through the shared contract (default 252 closed bars, 5/5 pivots, Wilder ATR, three independent touches). ATR and percent clustering plus all advanced sensitivity fields are accepted in `--zone-options`; freeze them before viewing winners. `--preset default` names the shared defaults without copying a second numerical table; other preset names fail closed because this installed shared contract exports no additional presets. Explicit advanced overrides are retained in the receipt, never silently replaced. No private editorial clustering remains. Market-cap rank and proximity within one current Wilder ATR select pictures only, not geometry or exact alert enter/exit events.
+
+The receipt records dataset/session/cutoff, price adjustment, actual installed engine version and artifact hash, canonical options, hashed private compute-rights receipt, actual evaluated listings and separate omitted/missing/unsupported/insufficient-contiguous-history/zero-ATR categories. An isolated last bar after a gap is **not** an evaluated zero. Prior-cutoff replay is checked before ranking. Each selected band retains identity, immutable boundaries, confirmation time, every retained touch's index/day/price and prior-known boundaries for a confirmed buffered break. Expiry or replacement never implies an exit. An incomplete universe cannot prove no setups in excluded names.
+
+Use `--scan-only` for numeric inspection without a browser. Rendering real data additionally requires `--approvals <private-json-array> --confirm-display --audience <private|public> --channel <channel> --territory <territory> --purpose <purpose>` matching an actual scoped approval, separately for **still, market-values and code**. A standing operator approval may be referenced privately; entitlement alone is not export permission. Validation reuses the case licence gate without inventing a backtest. The real template calls `ta.supportResistanceZones`; geometry and first shaded bar must match its emitted confirmation anchor. Earlier formation touches are circles, not backdated availability. One band is not a two-sided range. Outputs are dated chart/code PNGs, the real `.chart.ts`, resolved inputs, sanitized `structures.json` and alt text, never raw candles or private approval references. Public exports retain required provider attribution. Inspect the full and feed-size cards before use; no trading-performance claim is made.
+
+Reuse a compatible cached snapshot and receipt until its session/data/options change, including Sunday reuse of Friday's receipt. Never silently ingest or pay a model for each post. A paid reviewer is optional and requires both `--review --allow-paid-review` plus a separately authorized model budget; deterministic checks and visual inspection suffice. No command publishes. `key-levels-v1.chart.ts` and `range-levels-v1.chart.ts` remain independent scalar setup rules: their ATR shading is **decorative tolerance**, not automatic zone discovery.
+
+**Dated real example, not a live setup:** the EQT receipt prepared on 2026-12-15 uses the cached
+2026-12-11 session (snapshot observed 2026-12-12T08:56:47.257Z) and installed
+`@invinite-org/chartlang-runtime` 1.15.0, artifact SHA-256
+`a63949f10b4aa4ca95036f90d027a0479b28bb33e49042d32305d14f857b59e1`.
+Frozen shared defaults found one support band at USD 47.14–49.255 with the dated close at USD 49.23.
+The receipt separately records 492 evaluated listings and eight insufficient-history omissions.
+It is one historical reaction band, not a two-sided range, current-price statement or trading-edge claim.
+The installed version identifies local bytes, not a published release; keep the exact `structures.json`
+and verification receipt with any approved media rather than transplanting these figures into a new session.
 
 `pnpm setup-card --dataset <id> --rights <local-file> --symbol <ticker> --out <dir>` runs [key-levels](examples/templates/key-levels-v1.chart.ts) or [range-levels](examples/templates/range-levels-v1.chart.ts), draws the script's line and zone over the candles, and writes a chart PNG and a code PNG. It refuses if the script's level differs from the scanner's. Needs a local Chrome (`CHROME_BIN`).
 

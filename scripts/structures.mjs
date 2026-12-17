@@ -2,19 +2,20 @@
 // last close is testing or breaking, keep the strongest few, render each chart
 // with the drawing a Chartlang script emits, then (with --review) let a model
 // look at every rendered card and delete the ones a person would not post.
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, mkdtemp, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { compile } from "@invinite-org/chartlang-compiler";
-import { fail } from "../src/daily-data.ts";
-import { findStructures } from "../src/chart-structure.ts";
+import { canonicalJson, fail } from "../src/daily-data.ts";
+import { findStructures, replayZones, normalizeSupportResistanceOptions, STRUCTURE_REQUIRED_BARS } from "../src/chart-structure.ts";
+import { evaluateScopedDisplayRights } from "./case-permissions.mjs";
+import { boundedJson, digest, publicError, textDigest } from "./local-records.mjs";
 import { screenClose, screenHistory } from "../src/signal-evaluation.ts";
 import { readDailyInput, requirePrivateEntitlement } from "./daily-input.mjs";
 import { finalBars } from "./find-setups.mjs";
-import { boundedJson, publicError } from "./local-records.mjs";
 import { codeCard, date, escape, money, page, screenshot, shown } from "./render-setup.mjs";
-import { loopbackHost } from "./screen-host.mjs";
+import { installedScannerClosure, loopbackHost } from "./screen-host.mjs";
 
 const SOURCE_PATH = "examples/templates/structure-v1.chart.ts";
 /** Below this the structure is too weak to be worth a picture. */
@@ -23,21 +24,13 @@ export const MIN_SCORE = 10;
 export const MIN_CLARITY = 7;
 
 const months = span => Math.max(1, Math.round(span / 21));
-const ordinal = n => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
 /** Card headline in the strategy's hook voice; every number in it is counted from the bars. */
 export function headline(symbol, s) {
-  const n = s.touches.length;
   const m = months(s.span);
   const t = `$${symbol}`;
   if (s.kind === "zone") {
-    // "Held" only when no close ever went through the zone.
-    const held = !s.crossings;
-    if (s.side === "support") {
-      if (s.event === "break") return held ? `${t}: a floor that held ${n} times just broke` : `${t} just lost a level it bounced from ${n} times`;
-      return held ? `${t} is back at a floor that held ${n} times` : `${t} is back at a level it bounced from ${n} times`;
-    }
-    return s.event === "break" ? `${t} just broke a ceiling it hit ${n} times` : `${t}: ${ordinal(n + 1)} try at this ceiling`;
+    return `${t}: ${s.side} band ${s.event === "break" ? "broke on this close" : "near this close"}`;
   }
   if (s.kind === "trendline") {
     if (s.side === "support") return s.event === "break" ? `${t} broke its ${m}-month uptrend` : `${t} is back on its ${m}-month uptrend`;
@@ -49,11 +42,13 @@ export function headline(symbol, s) {
 
 export function inputsFor(structure, last) {
   if (structure.kind === "zone") {
-    return { shape: 0, fromAgo: last - structure.touches[0].i, top: structure.zone.top, bottom: structure.zone.bottom, aAgo: 1, aPrice: 0, bAgo: 1, bPrice: 0, offset: 0 };
+    if (!structure.zoneEvidence || !structure.zoneOptions) fail("zone-provenance-required");
+    return { shape: 0, generation: structure.zoneEvidence.generation, ...structure.zoneOptions,
+      mode: structure.zoneOptions.mode === "atr" ? 0 : 1 };
   }
   const { a, b } = structure.line;
   return {
-    shape: structure.kind === "channel" ? 2 : 1, fromAgo: 1, top: 0, bottom: 0,
+    shape: structure.kind === "channel" ? 2 : 1,
     aAgo: last - a.i, aPrice: a.price, bAgo: last - b.i, bPrice: b.price, offset: structure.channelOffset ?? 0,
   };
 }
@@ -70,19 +65,27 @@ export async function drawStructure(rows, structure) {
     await host.push(screenClose(rows.at(-1)));
     const emissions = await host.drain();
     const early = item => item.code === "malformed-emission";
-    if (warmup.diagnostics.some(item => !early(item)) || emissions.diagnostics.length) fail("structure-script-diagnostics");
-    const states = kind => emissions.drawings.filter(item => item.drawingKind === kind).map(item => item.state);
+    const faults = [...warmup.diagnostics.filter(item => structure.kind === "zone" || !early(item)), ...emissions.diagnostics];
+    if (faults.length) fail(`structure-script-diagnostics:${JSON.stringify(faults)}`);
+    const live = new Map();
+    for (const emission of [...warmup.drawings, ...emissions.drawings]) {
+      const key = emission.handleId;
+      if (!key) fail("structure-drawing-identity-missing");
+      if (emission.op === "remove") live.delete(key);
+      else live.set(key, emission);
+    }
+    const states = kind => [...live.values()].filter(item => item.drawingKind === kind).map(item => item.state);
     const zone = states("rectangle").at(-1);
-    const lines = [...new Map(emissions.drawings.filter(d => d.drawingKind === "line").map(d => [d.id ?? d.slotId ?? JSON.stringify(d.state.style), d.state])).values()];
-    return { source, zone, lines };
+    const lines = states("line");
+    return { source, zone, lines, diagnostics: emissions.diagnostics };
   } finally { host.dispose(); }
 }
 
-function chartCard({ logo, symbol, structure, bars, drawn }) {
+export function chartCard({ logo, symbol, structure, bars, drawn, attribution = "Source in receipt" }) {
   const view = bars.slice(-shown);
   const offset = bars.length - view.length;
   const last = bars.length - 1;
-  const box = { left: 56, right: 1432, top: 232, bottom: 782 };
+  const box = { left: 56, right: 1432, top: structure.kind === "zone" ? 310 : 232, bottom: 782 };
   const lineAt = (anchors, i) => {
     const [p, q] = anchors;
     return p.price + (q.price - p.price) * (i - p.i) / (q.i - p.i);
@@ -118,8 +121,11 @@ function chartCard({ logo, symbol, structure, bars, drawn }) {
   });
   if (drawn.zone) {
     const [top, bottom] = [drawn.zone.anchors[0].price, drawn.zone.anchors[1].price];
-    const from = Math.max(offset, structure.touches[0].i);
-    parts.push(`<rect x="${x(from) - step / 2}" width="${box.right - x(from) + step / 2}" y="${y(top)}" height="${y(bottom) - y(top)}" fill="${drawn.zone.style.fill}" fill-opacity="${drawn.zone.style.fillAlpha}" stroke="${drawn.zone.style.fill}" stroke-opacity="0.55"/>`);
+    const from = shadedStartIndex(bars, structure, drawn);
+    const visibleFrom = Math.max(offset, from);
+    parts.push(`<rect data-zone-confirmed-index="${from}" x="${x(visibleFrom) - step / 2}" width="${box.right - x(visibleFrom) + step / 2}" y="${y(top)}" height="${y(bottom) - y(top)}" fill="${drawn.zone.style.fill}" fill-opacity="${drawn.zone.style.fillAlpha}" stroke="${drawn.zone.style.fill}" stroke-opacity="0.55"/>`);
+    parts.push(`<text x="${box.left}" y="258" font-size="40" fill="#dbe5de">Band ${money(bottom)}–${money(top)} · Confirmed ${bars[from].day}</text>`);
+    parts.push(`<text x="${box.left}" y="292" font-size="27" fill="#a9b8ad">Circles: formation/touch evidence · earlier touches did not make this band available</text>`);
   }
   view.forEach((bar, k) => {
     const i = k + offset;
@@ -141,13 +147,25 @@ function chartCard({ logo, symbol, structure, bars, drawn }) {
   parts.push(`<rect x="1456" y="${tagY - 20}" width="104" height="40" rx="6" fill="#f2c94c"/>`,
     `<text x="1508" y="${tagY + 8}" font-size="23" font-weight="700" fill="#151515" text-anchor="middle">${money(structure.level)}</text>`);
   const what = structure.kind === "zone" ? `${structure.touches.length} touches since ${date(structure.touches[0].day, { month: "short", year: "numeric" })}` : `${structure.touches.length} touches · line from ${date(structure.line.a.day, { month: "short", day: "numeric" })}`;
-  const detail = `${date(bars.at(-1).day)} close ${money(structure.close)} · ${what}`;
+  const detail = structure.kind === "zone"
+    ? `${bars.at(-1).day} close ${money(structure.close)} · ${structure.zoneEvidence.touchCount} pivot touches`
+    : `${date(bars.at(-1).day)} close ${money(structure.close)} · ${what}`;
   return page(logo, `<text x="1544" y="69" font-size="25" fill="#a9b8ad" text-anchor="end">DAILY CHART</text>
 <text x="56" y="158" font-size="58" font-weight="750" letter-spacing="-1.5" fill="#ffffff">${escape(headline(symbol, structure))}</text>
-<text x="56" y="204" font-size="29" fill="#a9b8ad">${escape(detail)}</text>${parts.join("")}
+<text x="56" y="204" font-size="${structure.kind === "zone" ? 40 : 29}" fill="#a9b8ad">${escape(detail)}</text>${parts.join("")}
 <line x1="56" x2="1544" y1="838" y2="838" stroke="#2c3930"/>
-<text x="56" y="874" font-size="24" fill="#a9b8ad">Swing points found by fixed rules · drawn by a Chartlang script</text>
+<text x="56" y="874" font-size="24" fill="#a9b8ad">${escape(`${attribution} · ${structure.kind === "zone" ? "Automatic band, not a range" : "Fixed swing rules"}`)}</text>
 <text x="1544" y="874" font-size="24" font-weight="650" fill="#dbe5de" text-anchor="end">Not financial advice</text>`);
+}
+
+/** An earlier formation touch is documentary, never the band's first shaded bar. */
+export function shadedStartIndex(bars, structure, drawn) {
+  const time = drawn.zone?.anchors[0]?.time;
+  const index = bars.findIndex(bar => Date.parse(`${bar.day}T00:00:00.000Z`) === time);
+  if (index < 0 || time !== structure.zoneEvidence?.confirmedAt) fail("zone-confirmation-anchor-mismatch");
+  if (drawn.zone.anchors[0].price !== structure.zoneEvidence.upper ||
+    drawn.zone.anchors[1].price !== structure.zoneEvidence.lower) fail("zone-bounds-mismatch");
+  return index;
 }
 
 /** Deterministic cleanup: one structure per stock, strong ones only, best first. */
@@ -204,67 +222,183 @@ async function reviewCard(client, file, row) {
   return JSON.parse(text);
 }
 
+export function altText(row, session) {
+  if (row.kind !== "zone") return `${row.symbol}, daily candles through ${session}: ${row.kind} ${row.event}; ${row.touches.length} documented swing touches. Not financial advice.`;
+  const zone = row.zoneEvidence;
+  return `${row.symbol}, daily candles through ${session}, close ${money(row.close)}. Automatic ${row.side} band ${money(zone.lower)}–${money(zone.upper)}, first available ${new Date(zone.confirmedAt).toISOString().slice(0, 10)}. ${zone.touchCount} distinct confirmed pivot touches; circles before confirmation are formation evidence, not earlier availability. ${row.event === "break" ? "This close confirmed a buffered break." : "Editorial proximity within one current Wilder ATR; not an enter/exit alert."} One band, not a two-sided range. Not financial advice.`;
+}
+
+export function scanStructures(snapshot, { mode = "all", options, symbols } = {}) {
+  if (!["all", "zones"].includes(mode)) fail("invalid-structure-mode");
+  const canonical = normalizeSupportResistanceOptions(options);
+  const byListing = new Map(snapshot.series.map(row => [row.listingId, row]));
+  const coverage = { evaluated: [], omitted: [], missingCandles: [], insufficientHistory: [], zeroAtr: [], unsupported: [] };
+  const found = [];
+  const barsOf = new Map();
+  for (const listing of snapshot.selection.ranked) {
+    const identity = { listingId: listing.listingId, symbol: listing.symbol, rank: listing.rank };
+    if (symbols && !symbols.has(listing.symbol)) { coverage.omitted.push(identity); continue; }
+    if (listing.kind !== "common" || listing.usListed !== true || snapshot.basis.currency !== "USD") {
+      coverage.unsupported.push(identity); continue;
+    }
+    const series = byListing.get(listing.listingId);
+    const bars = series && finalBars(series, snapshot.request.session, snapshot.calendar.sessions);
+    if (!bars) { coverage.missingCandles.push(identity); continue; }
+    const replayed = replayZones(bars, canonical);
+    if (replayed.frame.status === "insufficient-history" || mode === "all" && bars.length < STRUCTURE_REQUIRED_BARS) {
+      coverage.insufficientHistory.push({ ...identity, contiguousBars: bars.length }); continue;
+    }
+    if (replayed.frame.status === "zero-atr") { coverage.zeroAtr.push(identity); continue; }
+    // Reconstruct a prior cutoff before editorial selection. Future bars cannot
+    // change the previous closed frame; no winner-dependent sensitivity changes.
+    const prefix = replayZones(bars.slice(0, -1), canonical).frame;
+    if (canonicalJson(prefix) !== canonicalJson(replayed.previous)) fail("zone-prefix-leakage");
+    const structures = findStructures(bars, canonical, mode);
+    coverage.evaluated.push({ ...identity, contiguousBars: bars.length, candidates: structures.length });
+    barsOf.set(listing.symbol, { bars, listingId: listing.listingId });
+    for (const structure of structures) found.push({ symbol: listing.symbol, rank: listing.rank, ...structure });
+  }
+  for (const group of Object.values(coverage)) group.sort((a, b) => a.rank - b.rank || a.listingId.localeCompare(b.listingId));
+  found.sort((a, b) => b.score - a.score || a.rank - b.rank || a.symbol.localeCompare(b.symbol) || a.level - b.level);
+  return { found, barsOf, coverage, options: canonical, mode, prefixChecked: true };
+}
+
+/** Hash of the actual built public engine; never pretends local code is published. */
+export async function engineIdentity() {
+  const location = import.meta.resolve("@invinite-org/chartlang-runtime/structures");
+  const runtimePackage = new URL("../../package.json", location);
+  const pkg = JSON.parse(await readFile(runtimePackage, "utf8"));
+  const artifacts = await Promise.all(["structures.js", "transition.js", "options.js", "snapshot.js", "decisions.js"]
+    .map(name => readFile(new URL(name, location), "utf8")));
+  const coreEntry = import.meta.resolve("@invinite-org/chartlang-core");
+  const coreContract = await readFile(new URL("ta/support-resistance.js", coreEntry), "utf8");
+  return { package: pkg.name, version: pkg.version, artifactHash: textDigest([...artifacts, coreContract].join("\n")),
+    availability: "installed-artifact; version alone does not prove publication" };
+}
+
+export function structureDisplayPayload(snapshot, datasetId, listing, bars) {
+  return { source: snapshot.source, datasetId, listing: { id: listing.listingId, symbol: listing.symbol },
+    basis: snapshot.basis ?? snapshot.series.find(row => row.listingId === listing.listingId)?.basis,
+    data: { sessions: bars.map(bar => ({ day: bar.day })) } };
+}
+
 async function main(args) {
   const { values } = parseArgs({ args, options: {
     dataset: { type: "string" }, rights: { type: "string" }, out: { type: "string" },
     symbols: { type: "string" }, top: { type: "string", default: "8" }, review: { type: "boolean" },
+    "allow-paid-review": { type: "boolean" }, "scan-only": { type: "boolean" }, mode: { type: "string", default: "all" },
+    "zone-options": { type: "string" }, preset: { type: "string", default: "default" }, approvals: { type: "string" }, "confirm-display": { type: "boolean" },
+    audience: { type: "string", default: "private" }, channel: { type: "string", default: "local" },
+    territory: { type: "string", default: "local" }, purpose: { type: "string", default: "structure-review" },
   } });
-  if (!values.dataset || !values.rights || !values.out) fail("usage: pnpm structures --dataset <id> --rights <file> --out <dir> [--symbols A,B] [--top n] [--review]");
+  if (!values.dataset || !values.rights || !values.out) fail("usage: pnpm structures --dataset <id> --rights <file> --out <dir> [--mode zones] [--zone-options <json>] [--scan-only]");
+  if (values.preset !== "default") fail("unsupported-zone-preset: shared contract exposes default only; use explicit zone-options");
+  if (values.review && !values["allow-paid-review"]) fail("paid-review-needs-explicit-allow-paid-review");
+  if (values.review && values["scan-only"]) fail("scan-only-cannot-review-images");
+  const top = Number(values.top);
+  if (!Number.isSafeInteger(top) || top < 1 || top > 50) fail("invalid-structure-top");
+  const engine = await engineIdentity();
+  const localPackageClosure = await installedScannerClosure();
+  const template = { sourcePath: SOURCE_PATH,
+    sourceHash: textDigest(await readFile(new URL(`../${SOURCE_PATH}`, import.meta.url), "utf8")) };
   const snapshot = (await readDailyInput(values.dataset)).payload;
-  requirePrivateEntitlement(snapshot.source, await boundedJson(resolve(values.rights), 16_384));
+  const rights = await boundedJson(resolve(values.rights), 16_384);
+  requirePrivateEntitlement(snapshot.source, rights);
   const wanted = values.symbols ? new Set(values.symbols.split(",").map(s => s.trim().toUpperCase())) : null;
-  const bySymbol = new Map(snapshot.series.map(row => [row.listingId, row]));
-  const found = [];
-  const barsOf = new Map();
-  for (const listing of snapshot.selection.ranked) {
-    if (wanted && !wanted.has(listing.symbol)) continue;
-    const series = bySymbol.get(listing.listingId);
-    const bars = series && finalBars(series, snapshot.request.session, snapshot.calendar.sessions);
-    if (!bars) continue;
-    barsOf.set(listing.symbol, { bars, listingId: listing.listingId });
-    for (const structure of findStructures(bars)) found.push({ symbol: listing.symbol, rank: listing.rank, ...structure });
-  }
-  // A named list asks for every stock in it; the universe asks for the strongest.
-  const picked = shortlistStructures(found, { top: wanted ? wanted.size : Number(values.top), minScore: wanted ? 0 : MIN_SCORE });
-  const out = resolve(values.out);
-  await mkdir(out, { recursive: true });
-  const logo = `data:image/png;base64,${(await readFile(new URL("../public/chartlang-logo.png", import.meta.url))).toString("base64")}`;
-  const closeAt = new Map(snapshot.calendar.sessions.map(row => [row.day, row.closeAt]));
-  let source = "";
-  for (const row of picked) {
-    const { bars } = barsOf.get(row.symbol);
-    const drawn = await drawStructure(bars.map(bar => ({ ...bar, closeAt: closeAt.get(bar.day) })), row);
-    source = drawn.source;
-    if (row.kind === "zone" ? !drawn.zone : drawn.lines.length !== (row.kind === "channel" ? 2 : 1)) fail("structure-script-drew-nothing");
-    // The picture must show what the rules found.
-    if (row.kind === "zone" && Math.abs(drawn.zone.anchors[0].price - row.zone.top) > 1e-9) fail("structure-zone-differs-from-script");
-    if (row.kind !== "zone" && Math.abs(drawn.lines[0].anchors[0].price - row.line.a.price) > 1e-9) fail("structure-line-differs-from-script");
-    row.headline = headline(row.symbol, row);
-    row.file = join(out, `${row.symbol.toLowerCase()}-structure.png`);
-    await screenshot(chartCard({ logo, symbol: row.symbol, structure: row, bars, drawn }), row.file);
-  }
-  if (source) await screenshot(codeCard({ logo, source, sourcePath: SOURCE_PATH, title: "THE CODE THAT DRAWS IT" }), join(out, "chartlang-structure-code.png"));
-
-  if (values.review && picked.length) {
-    if (!process.env.ANTHROPIC_API_KEY) fail("review needs ANTHROPIC_API_KEY in the environment");
-    const { default: Anthropic } = await import("@anthropic-ai/sdk");
-    const client = new Anthropic();
-    const verdicts = await Promise.all(picked.map(row => reviewCard(client, row.file, row).catch(error => ({ keep: false, clarity: 0, reason: `review failed: ${error.message}`, hook: "" }))));
-    picked.forEach((row, k) => { row.review = verdicts[k]; });
-    // Cleanup: a card the review rejects is deleted, not left lying around.
-    for (const row of picked) {
-      if (!row.review.keep || row.review.clarity < MIN_CLARITY) { await rm(row.file, { force: true }); row.file = null; }
+  const options = values["zone-options"] ? JSON.parse(values["zone-options"]) : undefined;
+  const { found, barsOf, coverage, options: canonical, mode } = scanStructures(snapshot, { mode: values.mode, options, symbols: wanted });
+  const unknownSymbols = wanted ? [...wanted].filter(symbol => !snapshot.selection.ranked.some(row => row.symbol === symbol)).sort() : [];
+  const picked = shortlistStructures(found, { top: wanted ? wanted.size : top, minScore: wanted ? 0 : MIN_SCORE });
+  for (const row of picked) row.headline = headline(row.symbol, row);
+  const approvals = values.approvals ? await boundedJson(resolve(values.approvals), 262_144) : [];
+  const use = { audience: values.audience, channel: values.channel, territory: values.territory,
+    purpose: values.purpose, disclosures: ["still", "market-values", "code"] };
+  const approve = row => {
+    requirePrivateEntitlement(snapshot.source, rights);
+    const { bars, listingId } = barsOf.get(row.symbol);
+    if (snapshot.source.kind !== "real") fail("structure-real-export-required");
+    const payload = structureDisplayPayload(snapshot, values.dataset, { listingId, symbol: row.symbol }, bars);
+    return evaluateScopedDisplayRights(payload, use, { approvals, confirmed: values["confirm-display"] });
+  };
+  // Every scoped disclosure is checked before opening the renderer, not after a
+  // private entitlement has already leaked into an unauthorized public image.
+  if (!values["scan-only"]) for (const row of picked) row.display = approve(row);
+  const destination = resolve(values.out);
+  // Reserve a NEW destination, then keep every pixel pending until the final
+  // rights/provenance recheck. No existing output can be overwritten.
+  await mkdir(destination, { recursive: false });
+  const out = await mkdtemp(join(dirname(destination), `.${basename(destination)}-staging-`));
+  let finalized = false;
+  try {
+    const logo = `data:image/png;base64,${(await readFile(new URL("../public/chartlang-logo.png", import.meta.url))).toString("base64")}`;
+    const closeAt = new Map(snapshot.calendar.sessions.map(row => [row.day, row.closeAt]));
+    for (const row of values["scan-only"] ? [] : picked) {
+      const { bars } = barsOf.get(row.symbol);
+      const drawn = await drawStructure(bars.map(bar => ({ ...bar, closeAt: closeAt.get(bar.day) })), row);
+      const source = drawn.source;
+      if (textDigest(source) !== template.sourceHash) fail("structure-template-changed-during-run");
+      if (row.kind === "zone" ? !drawn.zone : drawn.lines.length !== (row.kind === "channel" ? 2 : 1)) fail("structure-script-drew-nothing");
+      // The picture must show what the rules found.
+      if (row.kind === "zone" && Math.abs(drawn.zone.anchors[0].price - row.zone.top) > 1e-9) fail("structure-zone-differs-from-script");
+      if (row.kind !== "zone" && Math.abs(drawn.lines[0].anchors[0].price - row.line.a.price) > 1e-9) fail("structure-line-differs-from-script");
+      if (row.kind === "zone") shadedStartIndex(bars, row, drawn);
+      row.headline = headline(row.symbol, row);
+      const stem = `${snapshot.request.session}-${row.symbol.toLowerCase()}-structure`;
+      row.file = `${stem}.png`;
+      await screenshot(chartCard({ logo, symbol: row.symbol, structure: row, bars, drawn, attribution: `${snapshot.source.attribution} · ${snapshot.basis.prices}` }), join(out, row.file));
+      const sourceLines = source.split("\n");
+      const from = sourceLines.findIndex(line => line.includes("const start = {")) + 1;
+      const through = sourceLines.findIndex(line => line.includes("if (selected === undefined) rectangle.remove()")) + 1;
+      if (row.kind === "zone" && (from < 1 || through < from)) fail("structure-code-excerpt-missing");
+      await screenshot(codeCard({ logo, source, sourcePath: SOURCE_PATH,
+        title: row.kind === "zone" ? "CONFIRMATION GEOMETRY · EXACT EXCERPT" : "THE CODE THAT DRAWS IT",
+        lineRange: row.kind === "zone" ? { from, through } : undefined }), join(out, `${stem}-code.png`));
+      await writeFile(join(out, `${stem}.chart.ts`), source, { flag: "wx" });
+      await writeFile(join(out, `${stem}-inputs.json`), `${JSON.stringify(inputsFor(row, bars.length - 1), null, 2)}\n`, { flag: "wx" });
+      await writeFile(join(out, `${stem}-alt.txt`), `${altText(row, snapshot.request.session)}\n`, { flag: "wx" });
+      row.display = approve(row);
     }
-  }
-  const kept = picked.filter(row => row.file);
-  const report = { session: snapshot.request.session, evaluated: barsOf.size, found: found.length, rendered: picked.length, kept: kept.length,
-    structures: picked.map(({ touches, ...row }) => ({ ...row, touches: touches.map(t => t.day) })) };
-  await writeFile(join(out, "structures.json"), `${JSON.stringify(report, null, 2)}\n`);
-  console.log(`Structures for ${report.session}: ${report.found} found in ${report.evaluated} stocks, ${report.rendered} rendered, ${report.kept} kept`);
-  for (const row of picked) {
-    const verdict = row.review ? `  ${row.file ? "KEEP" : "DROP"} ${row.review.clarity}/10 ${row.review.reason}` : "";
-    console.log(`  ${row.symbol.padEnd(6)} #${String(row.rank).padEnd(4)} ${row.headline}  (score ${row.score.toFixed(1)})${verdict}`);
-    if (row.review?.hook && row.file) console.log(`         hook: ${row.review.hook}`);
+
+    if (values.review && picked.length) {
+      if (!process.env.ANTHROPIC_API_KEY) fail("review needs ANTHROPIC_API_KEY in the environment");
+      const { default: Anthropic } = await import("@anthropic-ai/sdk");
+      const client = new Anthropic();
+      const verdicts = await Promise.all(picked.map(row => reviewCard(client, join(out, row.file), row).catch(error => ({ keep: false, clarity: 0, reason: `review failed: ${error.message}`, hook: "" }))));
+      picked.forEach((row, k) => { row.review = verdicts[k]; });
+      // Cleanup: a card the review rejects is deleted, not left lying around.
+      for (const row of picked) {
+        if (!row.review.keep || row.review.clarity < MIN_CLARITY) { await rm(join(out, row.file), { force: true }); row.file = null; }
+      }
+    }
+    const kept = picked.filter(row => row.file);
+    requirePrivateEntitlement(snapshot.source, rights);
+    for (const row of kept) row.display = approve(row);
+    if (canonicalJson(await engineIdentity()) !== canonicalJson(engine)) fail("structure-engine-changed-during-run");
+    if ((await installedScannerClosure()).closureHash !== localPackageClosure.closureHash) fail("structure-package-closure-changed-during-run");
+    if (textDigest(await readFile(new URL(`../${SOURCE_PATH}`, import.meta.url), "utf8")) !== template.sourceHash) fail("structure-template-changed-during-run");
+    const report = { schema: 1, datasetId: values.dataset, session: snapshot.request.session, asOf: snapshot.request.cutoff,
+      source: snapshot.source, adjustment: snapshot.basis, snapshotStatus: snapshot.status,
+      engine, localPackageClosure, template,
+      mode, preset: values.preset, explicitOverrides: options ?? {}, options: canonical, rightsReceipt: digest(rights),
+      expected: snapshot.selection.ranked.length, evaluated: coverage.evaluated.length, coverage, unknownSymbols,
+      found: found.length, rendered: picked.filter(row => row.file !== undefined).length, kept: kept.length,
+      prefixChecked: true, ranking: "frozen options; engine touch count/span plus market-cap rank; proximity <= one current Wilder ATR; not an enter/exit alert",
+      structures: picked.map(row => ({ ...row, headline: headline(row.symbol, row) })) };
+    await writeFile(join(out, "structures.json"), `${JSON.stringify(report, null, 2)}\n`, { flag: "wx" });
+    await rename(out, destination);
+    finalized = true;
+    console.log(`Structures for ${report.session}: ${report.found} found in ${report.evaluated} stocks, ${report.rendered} rendered, ${report.kept} kept`);
+    for (const row of picked) {
+      const verdict = row.review ? `  ${row.file ? "KEEP" : "DROP"} ${row.review.clarity}/10 ${row.review.reason}` : "";
+      console.log(`  ${row.symbol.padEnd(6)} #${String(row.rank).padEnd(4)} ${row.headline}  (score ${row.score.toFixed(1)})${verdict}`);
+      if (row.review?.hook && row.file) console.log(`         hook: ${row.review.hook}`);
+    }
+  } finally {
+    if (!finalized) {
+      await rm(out, { recursive: true, force: true });
+      // rmdir removes only our empty reservation, never somebody else's files.
+      await rmdir(destination).catch(() => undefined);
+    }
   }
 }
 

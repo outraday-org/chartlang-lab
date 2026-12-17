@@ -20,6 +20,13 @@ export function evaluateDisplayRights(payload, use, { approvals = [], confirmed 
     if (!isVerifiedFixtureCase(payload)) fail("unverified-synthetic-provenance");
     return { kind: "verified-fixture", references: [] };
   }
+  return evaluateScopedDisplayRights(payload, use, { approvals, confirmed, now });
+}
+
+/** Shared licence gate for cases AND causal structure receipts; no backtest invented. */
+export function evaluateScopedDisplayRights(payload, use, { approvals = [], confirmed = false, now = Date.now() } = {}) {
+  if (!use || !["private", "public"].includes(use.audience) || !supported(use.disclosures) ||
+    ![use.channel, use.territory, use.purpose].every(text)) fail("export-use-required");
   if (payload.source.kind !== "real" || !confirmed) fail("operator-display-confirmation-required");
   if (!Array.isArray(approvals) || !approvals.length || approvals.length > 50) fail("real-display-approval-required");
   const slices = [{ revision: payload.source.revision, datasetId: payload.datasetId, sessions: payload.data.sessions }];

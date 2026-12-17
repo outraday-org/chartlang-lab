@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { findSetups } from "../src/chart-setups.ts";
+import { findSetups, SETUP_REQUIRED_BARS } from "../src/chart-setups.ts";
 import { fail } from "../src/daily-data.ts";
 import { readDailyInput, requirePrivateEntitlement } from "./daily-input.mjs";
 import { boundedJson, publicError } from "./local-records.mjs";
@@ -25,7 +25,7 @@ export function shortlist(snapshot) {
   for (const listing of snapshot.selection.ranked) {
     const series = bySymbol.get(listing.listingId);
     const bars = series && finalBars(series, session, snapshot.calendar.sessions);
-    if (!bars || bars.length < 263) continue;
+    if (!bars || bars.length < SETUP_REQUIRED_BARS) continue;
     evaluated += 1;
     for (const setup of findSetups(bars)) found.push({ symbol: listing.symbol, rank: listing.rank, ...setup });
   }

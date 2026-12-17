@@ -14,7 +14,8 @@ export default defineIndicator({
         const level = inputs.high ? high : low;
         const zone = ta.atr(14).current / 2;
 
-        // Shade a zone around the level
+        // Decorative ATR tolerance around a scalar rule, NOT automatically
+        // detected support/resistance or evidence of confirmed zone touches.
         draw.rectangle(
             bar.point(-60, level + zone),
             bar.point(0, level - zone),

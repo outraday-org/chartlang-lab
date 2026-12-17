@@ -123,21 +123,22 @@ function computeBody(source) {
   return rows.slice(from + 1, to).map(row => row.slice(8));
 }
 
-export function codeCard({ logo, source, sourcePath, title = "THE CODE THAT DRAWS THE LEVEL" }) {
-  const rows = computeBody(source);
-  const lineHeight = Math.min(44, Math.floor(660 / rows.length));
+export function codeCard({ logo, source, sourcePath, title = "THE CODE THAT DRAWS THE LEVEL", lineRange }) {
+  const rows = lineRange ? source.split("\n").slice(lineRange.from - 1, lineRange.through).map(row => row.slice(8)) : computeBody(source);
+  const lineHeight = Math.min(lineRange ? 60 : 44, Math.floor(660 / rows.length));
   const color = text => escape(text)
     .replace(/(")([^"]*)(")/g, '<tspan fill="#f6d77a">"$2"</tspan>')
     .replace(/\b(const)\b/g, '<tspan fill="#7fb2ff">$1</tspan>')
     .replace(/\b(draw\.[a-zA-Z]+|ta\.[a-zA-Z]+)/g, '<tspan fill="#7fe0a7">$1</tspan>');
+  const fontSize = Math.min(Math.round(lineHeight * 0.72), Math.floor(1400 / (Math.max(...rows.map(row => row.length), 1) * 0.62)));
   const code = rows.map((row, i) => {
     const y = 178 + i * lineHeight;
     const body = row.trim().startsWith("//") ? `<tspan fill="#7f9085">${escape(row)}</tspan>` : color(row);
-    return `<text x="86" y="${y}" xml:space="preserve" style="font-family:'SF Mono',Menlo,monospace" font-size="${Math.round(lineHeight * 0.72)}" fill="#e6eee8">${body}</text>`;
+    return `<text x="86" y="${y}" xml:space="preserve" style="font-family:'SF Mono',Menlo,monospace" font-size="${fontSize}" fill="#e6eee8">${body}</text>`;
   }).join("");
   return page(logo, `<text x="1544" y="69" font-size="25" fill="#a9b8ad" text-anchor="end">${title}</text>
 <rect x="56" y="118" width="1488" height="716" rx="16" fill="#171d19" stroke="#2c3930"/>${code}
-<text x="56" y="874" font-size="24" fill="#a9b8ad">From ${sourcePath.split("/").at(-1)}</text>`);
+<text x="56" y="874" font-size="24" fill="#a9b8ad">From ${sourcePath.split("/").at(-1)}${lineRange ? ` · exact lines ${lineRange.from}–${lineRange.through} · full source + resolved inputs attached` : ""}</text>`);
 }
 
 export async function screenshot(html, file) {

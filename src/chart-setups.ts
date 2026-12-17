@@ -24,6 +24,7 @@ export type Setup = {
 export const LEVEL_FROM = 252;
 export const LEVEL_SKIP = 40;
 const pivotSpan = 10;
+export const SETUP_REQUIRED_BARS = LEVEL_FROM + pivotSpan + 1;
 const swingWindow = 120;
 const minSwing = 0.15;
 const rangeWindow = 60;
@@ -58,7 +59,7 @@ function isPivot(bars: readonly SetupBar[], at: number, side: "low" | "high"): b
 
 export function findSetups(bars: readonly SetupBar[]): Setup[] {
   const last = bars.length - 1;
-  if (last < LEVEL_FROM + pivotSpan) return [];
+  if (bars.length < SETUP_REQUIRED_BARS) return [];
   const today = bars[last];
   const previous = bars[last - 1];
   const atr = atr14(bars);

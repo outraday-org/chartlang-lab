@@ -6,8 +6,8 @@ settings:
 
 overrides:
   '@invinite-org/chartlang-adapter-kit': 1.13.0
-  '@invinite-org/chartlang-core': 1.15.0
-  '@invinite-org/chartlang-runtime': 1.15.0
+  '@invinite-org/chartlang-core': 1.16.0
+  '@invinite-org/chartlang-runtime': 1.16.0
 
 importers:
 
@@ -20,14 +20,14 @@ importers:
         specifier: 1.13.0
         version: 1.13.0
       '@invinite-org/chartlang-core':
-        specifier: 1.15.0
-        version: 1.15.0
+        specifier: 1.16.0
+        version: 1.16.0
       '@invinite-org/chartlang-host-worker':
-        specifier: 1.7.1
-        version: 1.7.1
+        specifier: 1.8.0
+        version: 1.8.0
       '@invinite-org/chartlang-runtime':
-        specifier: 1.15.0
-        version: 1.15.0
+        specifier: 1.16.0
+        version: 1.16.0
       react:
         specifier: 19.2.0
         version: 19.2.0
@@ -36,8 +36,8 @@ importers:
         version: 19.2.0(react@19.2.0)
     devDependencies:
       '@invinite-org/chartlang-compiler':
-        specifier: 1.16.1
-        version: 1.16.1
+        specifier: 1.17.0
+        version: 1.17.0
       vite:
         specifier: 7.2.2
         version: 7.2.2
@@ -367,20 +367,20 @@ packages:
     resolution: {integrity: sha512-Zn3RXbcaDXTlkjFgmG+ACTagbJnQ6qEtFpw/F0UBtHnGlNqPx3qDb8uPvmqyp7TbJ4OAB4U5iqXu3kc89fuUfw==}
     engines: {node: '>=20'}
 
-  '@invinite-org/chartlang-compiler@1.16.1':
-    resolution: {integrity: sha512-Wbnq/JViZbJvs9D5bU7XT8iNK2pB8agF25O3VNbQTep28NtaAG/Q4h5T7dKTMazlmJUMU4jfZLKSF328eJFcSg==}
+  '@invinite-org/chartlang-compiler@1.17.0':
+    resolution: {integrity: sha512-Oea/BXnYpk2S52faM7NYbFMYmDHL3xI0P/ljrfNr6T5igNaLppE7BaHNNDXjq/8d7lGFt8qVhOeaTVFhPQ8CDQ==}
     engines: {node: '>=20'}
 
-  '@invinite-org/chartlang-core@1.15.0':
-    resolution: {integrity: sha512-USrEQHENoYfzsL+4JNIMud8lYVMEckdyeuc88WfE2KIJ8AioO+YVhap4LlxDplcLjhuWriXX60UFwqikJVLl6A==}
+  '@invinite-org/chartlang-core@1.16.0':
+    resolution: {integrity: sha512-NEO32KzXgMpgLU00u+qLx57WvEfIyF4zEYP9xy4jtFlzwqn+HeSpAZwWQl9plDBj6BdXquq3xcuGUCbzPMn9SQ==}
     engines: {node: '>=20'}
 
-  '@invinite-org/chartlang-host-worker@1.7.1':
-    resolution: {integrity: sha512-xVmaPwYV1DviQkU9j04PO3QXWBYrjYhJC3wXQ3j8/ZlyyQyfT3VMWuu0nfDWTm7dlZyD+86fzYNcKBU1J/sFKA==}
+  '@invinite-org/chartlang-host-worker@1.8.0':
+    resolution: {integrity: sha512-8CYZVaTCrM063/PDOF9CGj9AnUrXtu4sg2I1cDEcJfT29rSRAB9QQmsZVl9QS6pbyBLAg0VFrfbkbhIMoKg5Hw==}
     engines: {node: '>=20'}
 
-  '@invinite-org/chartlang-runtime@1.15.0':
-    resolution: {integrity: sha512-pWqACxtGtDwyJAGVl9ILMDFsOeMThEQNvFSkNiQK8QT8N9CYga3taigH1mrNmKgPWcrttc4GBV7WYqSPZ0CBGA==}
+  '@invinite-org/chartlang-runtime@1.16.0':
+    resolution: {integrity: sha512-aaYiXKdvgaPuFJEfrWSrntaXblZpjkCWQy080mT1fia5OZ9lVH30sxU6p5yd8A3otcEtrbT08X40NTHJkJ3Tbg==}
     engines: {node: '>=20'}
 
   '@opentelemetry/api@1.10.0':
@@ -811,26 +811,26 @@ snapshots:
 
   '@invinite-org/chartlang-adapter-kit@1.13.0':
     dependencies:
-      '@invinite-org/chartlang-core': 1.15.0
+      '@invinite-org/chartlang-core': 1.16.0
 
-  '@invinite-org/chartlang-compiler@1.16.1':
+  '@invinite-org/chartlang-compiler@1.17.0':
     dependencies:
-      '@invinite-org/chartlang-core': 1.15.0
+      '@invinite-org/chartlang-core': 1.16.0
       esbuild: 0.24.2
       typescript: 5.9.3
 
-  '@invinite-org/chartlang-core@1.15.0': {}
+  '@invinite-org/chartlang-core@1.16.0': {}
 
-  '@invinite-org/chartlang-host-worker@1.7.1':
+  '@invinite-org/chartlang-host-worker@1.8.0':
     dependencies:
       '@invinite-org/chartlang-adapter-kit': 1.13.0
-      '@invinite-org/chartlang-core': 1.15.0
-      '@invinite-org/chartlang-runtime': 1.15.0
+      '@invinite-org/chartlang-core': 1.16.0
+      '@invinite-org/chartlang-runtime': 1.16.0
 
-  '@invinite-org/chartlang-runtime@1.15.0':
+  '@invinite-org/chartlang-runtime@1.16.0':
     dependencies:
       '@invinite-org/chartlang-adapter-kit': 1.13.0
-      '@invinite-org/chartlang-core': 1.15.0
+      '@invinite-org/chartlang-core': 1.16.0
 
   '@opentelemetry/api@1.10.0': {}
 
