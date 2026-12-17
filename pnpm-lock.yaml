@@ -5,9 +5,9 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@invinite-org/chartlang-adapter-kit': 1.13.0
-  '@invinite-org/chartlang-core': 1.16.0
-  '@invinite-org/chartlang-runtime': 1.16.0
+  '@invinite-org/chartlang-adapter-kit': 1.14.0
+  '@invinite-org/chartlang-core': 1.17.0
+  '@invinite-org/chartlang-runtime': 1.16.1
 
 importers:
 
@@ -17,17 +17,17 @@ importers:
         specifier: 1.20.0
         version: 1.20.0
       '@invinite-org/chartlang-adapter-kit':
-        specifier: 1.13.0
-        version: 1.13.0
+        specifier: 1.14.0
+        version: 1.14.0
       '@invinite-org/chartlang-core':
-        specifier: 1.16.0
-        version: 1.16.0
+        specifier: 1.17.0
+        version: 1.17.0
       '@invinite-org/chartlang-host-worker':
-        specifier: 1.8.0
-        version: 1.8.0
+        specifier: 1.8.1
+        version: 1.8.1
       '@invinite-org/chartlang-runtime':
-        specifier: 1.16.0
-        version: 1.16.0
+        specifier: 1.16.1
+        version: 1.16.1
       react:
         specifier: 19.2.0
         version: 19.2.0
@@ -36,8 +36,8 @@ importers:
         version: 19.2.0(react@19.2.0)
     devDependencies:
       '@invinite-org/chartlang-compiler':
-        specifier: 1.17.0
-        version: 1.17.0
+        specifier: 1.17.1
+        version: 1.17.1
       vite:
         specifier: 7.2.2
         version: 7.2.2
@@ -363,24 +363,24 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@invinite-org/chartlang-adapter-kit@1.13.0':
-    resolution: {integrity: sha512-Zn3RXbcaDXTlkjFgmG+ACTagbJnQ6qEtFpw/F0UBtHnGlNqPx3qDb8uPvmqyp7TbJ4OAB4U5iqXu3kc89fuUfw==}
+  '@invinite-org/chartlang-adapter-kit@1.14.0':
+    resolution: {integrity: sha512-JDgU6BO/gFqgMRdfFfoG6Rvk/sn9lmdVaMW98W8X3Ql1ibx68ttYwTvtFqQVY4zqwUNMFJfuV+niI6QUTwTEKQ==}
     engines: {node: '>=20'}
 
-  '@invinite-org/chartlang-compiler@1.17.0':
-    resolution: {integrity: sha512-Oea/BXnYpk2S52faM7NYbFMYmDHL3xI0P/ljrfNr6T5igNaLppE7BaHNNDXjq/8d7lGFt8qVhOeaTVFhPQ8CDQ==}
+  '@invinite-org/chartlang-compiler@1.17.1':
+    resolution: {integrity: sha512-cq14PvJ0iWGjeFzBAudClsyEURjQbIAjzZnBRCe1uL7Zz5mrDZeLewOi1JtMkgsEAZgO4WpHjBD+3gj8zQhDfw==}
     engines: {node: '>=20'}
 
-  '@invinite-org/chartlang-core@1.16.0':
-    resolution: {integrity: sha512-NEO32KzXgMpgLU00u+qLx57WvEfIyF4zEYP9xy4jtFlzwqn+HeSpAZwWQl9plDBj6BdXquq3xcuGUCbzPMn9SQ==}
+  '@invinite-org/chartlang-core@1.17.0':
+    resolution: {integrity: sha512-aqpFSWuLp4iFi8WzYaDSjw4AEdFLQ6oxLwNtK16qjVGQrEODgNexZz7uVTvxWTJN1X2T1H7ey9Xs28o4e80YZQ==}
     engines: {node: '>=20'}
 
-  '@invinite-org/chartlang-host-worker@1.8.0':
-    resolution: {integrity: sha512-8CYZVaTCrM063/PDOF9CGj9AnUrXtu4sg2I1cDEcJfT29rSRAB9QQmsZVl9QS6pbyBLAg0VFrfbkbhIMoKg5Hw==}
+  '@invinite-org/chartlang-host-worker@1.8.1':
+    resolution: {integrity: sha512-m6FyRaMx+edpveXKeacRJoryf+pv6Ajdw9Y9pQR4XZrGSrUcZ6uE+zt8+FCg0b+BqvK5QQkQ8MlzND5nVzROcw==}
     engines: {node: '>=20'}
 
-  '@invinite-org/chartlang-runtime@1.16.0':
-    resolution: {integrity: sha512-aaYiXKdvgaPuFJEfrWSrntaXblZpjkCWQy080mT1fia5OZ9lVH30sxU6p5yd8A3otcEtrbT08X40NTHJkJ3Tbg==}
+  '@invinite-org/chartlang-runtime@1.16.1':
+    resolution: {integrity: sha512-YLMNfJu17TvxbAhE1VE+lHPswnBPxrfg5hFrHp1C/3g9RvII2oW5HndUs3s64FG6j1FDrBoATdsfcOpjtMTe0g==}
     engines: {node: '>=20'}
 
   '@opentelemetry/api@1.10.0':
@@ -809,28 +809,28 @@ snapshots:
   '@esbuild/win32-x64@0.25.12':
     optional: true
 
-  '@invinite-org/chartlang-adapter-kit@1.13.0':
+  '@invinite-org/chartlang-adapter-kit@1.14.0':
     dependencies:
-      '@invinite-org/chartlang-core': 1.16.0
+      '@invinite-org/chartlang-core': 1.17.0
 
-  '@invinite-org/chartlang-compiler@1.17.0':
+  '@invinite-org/chartlang-compiler@1.17.1':
     dependencies:
-      '@invinite-org/chartlang-core': 1.16.0
+      '@invinite-org/chartlang-core': 1.17.0
       esbuild: 0.24.2
       typescript: 5.9.3
 
-  '@invinite-org/chartlang-core@1.16.0': {}
+  '@invinite-org/chartlang-core@1.17.0': {}
 
-  '@invinite-org/chartlang-host-worker@1.8.0':
+  '@invinite-org/chartlang-host-worker@1.8.1':
     dependencies:
-      '@invinite-org/chartlang-adapter-kit': 1.13.0
-      '@invinite-org/chartlang-core': 1.16.0
-      '@invinite-org/chartlang-runtime': 1.16.0
+      '@invinite-org/chartlang-adapter-kit': 1.14.0
+      '@invinite-org/chartlang-core': 1.17.0
+      '@invinite-org/chartlang-runtime': 1.16.1
 
-  '@invinite-org/chartlang-runtime@1.16.0':
+  '@invinite-org/chartlang-runtime@1.16.1':
     dependencies:
-      '@invinite-org/chartlang-adapter-kit': 1.13.0
-      '@invinite-org/chartlang-core': 1.16.0
+      '@invinite-org/chartlang-adapter-kit': 1.14.0
+      '@invinite-org/chartlang-core': 1.17.0
 
   '@opentelemetry/api@1.10.0': {}
 

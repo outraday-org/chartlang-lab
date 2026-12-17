@@ -6,38 +6,38 @@ export const SCANNER_BUILD_PROVENANCE = Object.freeze({
   "packages": {
     "compiler": {
       "name": "@invinite-org/chartlang-compiler",
-      "version": "1.17.0",
-      "manifestHash": "8c02af18b43227eacc78deca6dbafabb87be18e20339a1fc3a2bd2d36fe58190",
+      "version": "1.17.1",
+      "manifestHash": "21256b81a8d3dad878de074c64491f35f7a724c998f2d89d41a6799549de1b1c",
       "entryHash": "a43e5724545c61bba90a07ee613efd8b6f11cc775cb1cc00fb69ac1fbce4fd6d",
-      "distHash": "8d9882f0a926290401b85eb6718ec1b673335a753217f37f1e62bb5351878308"
+      "distHash": "61ffddde203b458b48feacbf5d885bb6f43ff72b1235168258133a1034490a58"
     },
     "core": {
       "name": "@invinite-org/chartlang-core",
-      "version": "1.16.0",
-      "manifestHash": "9e70bc265a16bbabb7371dfe0b61017769c43bb42f0bc60d216de5974cf5a231",
-      "entryHash": "f341edbbe422965735ddd1c583830facb5c9ce7531a2e0ca9909358d3c7bc493",
-      "distHash": "e5167caeec66cf3eb0d6af77e87e46eacd29111f192d06e3b3fa762aa75f3c13"
+      "version": "1.17.0",
+      "manifestHash": "54a4598407c83b3a37cddb338d631e9f19ef7178350ab39eaa4515c4c4750f5b",
+      "entryHash": "2425a3775df2aa9920e88d94f63bf71f7dbcf4ca3cc2cb9f3294279f1d217744",
+      "distHash": "f782c6e2a69232fea6e7b26fe35429b38580a3a0650aebc1f944f6d92a4b3e07"
     },
     "runtime": {
       "name": "@invinite-org/chartlang-runtime",
-      "version": "1.16.0",
-      "manifestHash": "4a5c0c180a28616d2cbfd3cb253c489f57cfed534378b69cb307c63b20e289bb",
+      "version": "1.16.1",
+      "manifestHash": "a076fe97670cdd540ad09263cf096b235d2ee4e3d666075007786806beffcd61",
       "entryHash": "669c019af6d3efefb31311610e884d6c2f39135210c804f260ea09e042f18c16",
-      "distHash": "9713fdfe03047250582ac1d74af783bbcfd08b035a852e057fc1fac9488abdb5"
+      "distHash": "a0d0afe53488df92d323e187e86ff55887ed311c275eceb06103e3e01d7d0b24"
     },
     "host": {
       "name": "@invinite-org/chartlang-host-worker",
-      "version": "1.8.0",
-      "manifestHash": "b748cc8ef3668488d1d4b9dcbe6c491d843a65c780ccfd64a48829ad5aa6e8e6",
+      "version": "1.8.1",
+      "manifestHash": "e20405486bbd4cf0ec39d8b46d08f0781784762e1d3529316c8446c72fc058cb",
       "entryHash": "705843b08d3a6221c969d01e6ea74816c6f156e56f2e7fa4e3f89ade41c7f6aa",
-      "distHash": "c32399c6aec4d7223a29b662c8a78896a06ae2868049f4c67c3a687a5cef8f9b"
+      "distHash": "bdeb55fefdcd1ed1b1c0cf91409b354d7c8c5d944080bb6bde06c52dc71faec8"
     },
     "adapter": {
       "name": "@invinite-org/chartlang-adapter-kit",
-      "version": "1.13.0",
-      "manifestHash": "caea529c46adf7327dc02e48bfbd81535e0d99127ebe6e3122709c28497d5e08",
+      "version": "1.14.0",
+      "manifestHash": "d44c7f91db53b22a2327ffa4654e41441b8919e8eef03995ec85eb71a638370a",
       "entryHash": "ccd05306df48721d67c872520e64779357bf06f5ab50f662eedd8e263f52b100",
-      "distHash": "c1f6e2bebb1e32cbffde080316b8fd3b7865d2a4c426c3ccc11f21b918121da1"
+      "distHash": "86951123b273328126316f7aceda51a6d8b3ae70a0965f49cb73d14131929cbe"
     }
   },
   "tools": {
@@ -52,48 +52,48 @@ export const SCANNER_BUILD_PROVENANCE = Object.freeze({
       "entryHash": "f2f2781b6a7f132739e7a18c971e1111ca3dd802e3f928c3f940104562b7cba3"
     }
   },
-  "closureHash": "c9a0e51fc5a98982305ccafce5e6b85741f8badb181d4ee125aea3d5878e2617"
+  "closureHash": "fcd79b7649ef00c66f90733260650ecb5b78a94f739c54a90b6f1f6cedb03426"
 } as const);
 export const SCREEN_SOURCE = "examples/templates/daily-screens-v1.chart.ts";
 export const SCREEN_ARTIFACT = Object.freeze({
   "sourceHash": "a4a959a93724597cc2e2a4e5773bb67c3dcacb1d5f3ee3b3c2a74c7f63401eb5",
-  "moduleHash": "4163d577d2e05e93b4dd4f664da89433390bd53951d145dda8b4c792f93f02a9",
-  "compiler": "1.17.0",
-  "core": "1.16.0",
-  "runtime": "1.16.0",
-  "host": "1.8.0",
+  "moduleHash": "24d47a29fce5bd2cf3800029caf40f3e0e5b2d34a4225c1205459b870f7ef3bc",
+  "compiler": "1.17.1",
+  "core": "1.17.0",
+  "runtime": "1.16.1",
+  "host": "1.8.1",
   "apiVersion": 1,
   "provenance": {
     "kind": "local-development",
-    "closureHash": "c9a0e51fc5a98982305ccafce5e6b85741f8badb181d4ee125aea3d5878e2617"
+    "closureHash": "fcd79b7649ef00c66f90733260650ecb5b78a94f739c54a90b6f1f6cedb03426"
   }
 } as const);
 export const RSI_SOURCE = "examples/templates/daily-rsi-v1.chart.ts";
 export const RSI_ARTIFACT = Object.freeze({
   "sourceHash": "019e318e0ae3e81f567e549a6e3dec6b2647a894aecdbdd4e30a1cda103bc2fb",
-  "moduleHash": "1303e620b73ec98e2869cda5e8f6b96e2731b0a3cee3607abbc6f9e9e0c597be",
-  "compiler": "1.17.0",
-  "core": "1.16.0",
-  "runtime": "1.16.0",
-  "host": "1.8.0",
+  "moduleHash": "eb7160f60099b56ca99aa044498fc6caf3eea5d512fb583dd4ac4e7c457cd0a7",
+  "compiler": "1.17.1",
+  "core": "1.17.0",
+  "runtime": "1.16.1",
+  "host": "1.8.1",
   "apiVersion": 1,
   "provenance": {
     "kind": "local-development",
-    "closureHash": "c9a0e51fc5a98982305ccafce5e6b85741f8badb181d4ee125aea3d5878e2617"
+    "closureHash": "fcd79b7649ef00c66f90733260650ecb5b78a94f739c54a90b6f1f6cedb03426"
   }
 } as const);
 export const RSI_SMA_SOURCE = "examples/templates/daily-rsi-sma-v1.chart.ts";
 export const RSI_SMA_ARTIFACT = Object.freeze({
   "sourceHash": "02137302a141a3b3b98f684214a9d4d0af027128c3a632894273ad9a52991cb0",
-  "moduleHash": "dd716f530c548adeaf74de64ce7bbc35347f983a06a8d7740488b4d9c5369553",
-  "compiler": "1.17.0",
-  "core": "1.16.0",
-  "runtime": "1.16.0",
-  "host": "1.8.0",
+  "moduleHash": "0d8a303dea289913918298e3653d383a41e7ab677a78f2f85b10548bf71d4f23",
+  "compiler": "1.17.1",
+  "core": "1.17.0",
+  "runtime": "1.16.1",
+  "host": "1.8.1",
   "apiVersion": 1,
   "provenance": {
     "kind": "local-development",
-    "closureHash": "c9a0e51fc5a98982305ccafce5e6b85741f8badb181d4ee125aea3d5878e2617"
+    "closureHash": "fcd79b7649ef00c66f90733260650ecb5b78a94f739c54a90b6f1f6cedb03426"
   }
 } as const);
 export const BACKTEST_SESSIONS = 252;
