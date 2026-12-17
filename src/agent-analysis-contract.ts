@@ -6,7 +6,7 @@ import { isFinal, screenRow, screenScanRows, screenWarmupRows } from "./signal-e
 export const AGENT_CONTRACT = "lab-analysis/1";
 export const AGENT_LIMITS = Object.freeze({ requestBytes: 16_384, resultBytes: 1_048_576, contextBars: 32, plots: 16 });
 const hex = /^[a-f0-9]{64}$/;
-export type AgentRequest = { contract: string; command: "capabilities" | "analyze" | "simulate" | "capture";
+export type AgentRequest = { contract: string; command: "capabilities" | "analyze" | "simulate" | "capture" | "zones";
   pin?: unknown; datasetId?: string; listingId?: string; templateId?: string; configHash?: string;
   timeframe?: string; rvol?: boolean; contextBars?: number; caseId?: string; profile?: string };
 
@@ -14,17 +14,17 @@ export function checkedAgentRequest(raw: unknown): AgentRequest {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail("agent-invalid-request");
   const value = raw as Record<string, unknown>;
   if (value.contract !== AGENT_CONTRACT) fail("agent-contract-version");
-  const commands = ["capabilities", "analyze", "simulate", "capture"];
+  const commands = ["capabilities", "analyze", "simulate", "capture", "zones"];
   if (typeof value.command !== "string" || !commands.includes(value.command)) fail("agent-unsupported-command");
-  const keys = value.command === "capabilities" ? ["contract", "command"] : ["contract", "command", "pin", "datasetId", "listingId", "templateId", "configHash", "timeframe", "rvol", "contextBars",
+  const keys = value.command === "capabilities" ? ["contract", "command"] : value.command === "zones" ? ["contract", "command", "pin", "datasetId", "listingId", "timeframe"] : ["contract", "command", "pin", "datasetId", "listingId", "templateId", "configHash", "timeframe", "rvol", "contextBars",
     ...(value.command === "capture" ? ["caseId", "profile"] : [])];
   if (Object.keys(value).some(key => !keys.includes(key))) fail("agent-unsupported-field");
   if (value.command !== "capabilities") {
     if (!value.pin || typeof value.datasetId !== "string" || !hex.test(value.datasetId) ||
-      typeof value.configHash !== "string" || !hex.test(value.configHash) || typeof value.listingId !== "string" ||
+      (value.command !== "zones" && (typeof value.configHash !== "string" || !hex.test(value.configHash))) || typeof value.listingId !== "string" ||
       !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$/.test(value.listingId)) fail("agent-identity-required");
     if (value.timeframe !== "1d") fail("agent-unsupported-timeframe");
-    if (typeof value.templateId !== "string" || !CATALOG.some(row => row.id === value.templateId)) fail("agent-unsupported-template");
+    if (value.command !== "zones" && (typeof value.templateId !== "string" || !CATALOG.some(row => row.id === value.templateId))) fail("agent-unsupported-template");
     if (value.rvol !== undefined && typeof value.rvol !== "boolean") fail("agent-invalid-modifier");
     if (value.contextBars !== undefined && (!Number.isInteger(value.contextBars) || Number(value.contextBars) < 1 || Number(value.contextBars) > AGENT_LIMITS.contextBars)) fail("agent-context-limit");
     if (value.command === "capture" && (typeof value.caseId !== "string" || !hex.test(value.caseId) || typeof value.profile !== "string")) fail("agent-case-required");

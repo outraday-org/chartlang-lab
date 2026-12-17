@@ -281,6 +281,12 @@ async function executeAgentAnalysis(request, options, pin) {
     simulations: { selection: "fixed-registered-template-model-only", forward: false, optimize: false, arbitraryOrders: false },
     exports: { capture: await captureAvailability(), setupCard: { status: "unavailable", reason: "setup-renderer-has-no-scoped-display-and-decoded-frame-contract" } },
     zones: await optionalAgentZones(options.zones), readiness: { linuxCapture: "unmeasured", rights: "required-per-use", productionPin: "immutable-delivery-required" } });
+  if (request.command === "zones") {
+    const snapshot = await snapshotFor(request, options);
+    const zones = await optionalAgentZones(options.zones, snapshot, request.listingId);
+    const identity = { datasetId: request.datasetId, listingId: request.listingId, timeframe: "1d", session: snapshot.request.session, cutoff: snapshot.request.cutoff, calendarRevision: snapshot.calendar.revision, basis: snapshot.basis };
+    return boundedResult({ contract: AGENT_CONTRACT, pin, status: zones.status, identity, zones });
+  }
   const config = resolveConfig(request.templateId, request.rvol ?? false);
   if (await configDigest(config) !== request.configHash) fail("agent-config-hash-mismatch");
   const snapshot = await snapshotFor(request, options);
