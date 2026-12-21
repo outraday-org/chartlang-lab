@@ -280,3 +280,114 @@ h1 { font-family: var(--sans); letter-spacing: -.045em; font-weight: 740; font-s
   .key, .cursor { border-color: CanvasText; }
   .cursor-dot { border-color: CanvasText; }
 }
+
+/* Execution Reality Check (LAB 03) */
+.rc-banner {
+  border-left: 3px solid var(--signal);
+  background: var(--panel);
+  color: var(--muted);
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+.rc-banner strong { color: var(--signal); }
+.rc-export-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.rc-export-status { color: var(--slow); font-size: 12px; font-family: var(--mono); }
+.rc-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+}
+.rc-inputs, .rc-presets { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.rc-inputs label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.rc-inputs input {
+  width: 145px;
+  min-height: 36px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 13px var(--mono);
+  padding: 5px 8px;
+}
+.rc-inputs input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rc-comparison-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.rc-card {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  padding: 14px;
+}
+.rc-card-ideal { border-top: 3px solid var(--slow); }
+.rc-card-real { border-top: 3px solid var(--accent); }
+.rc-card-delta { border-top: 3px solid var(--signal); }
+.rc-card header { margin-bottom: 12px; }
+.rc-card h2 { font-size: 16px; font-weight: 680; }
+.rc-card header span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.rc-card dl { display: grid; gap: 8px; margin: 0; }
+.rc-card dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  border-top: 1px solid var(--edge);
+  padding-top: 7px;
+}
+.rc-card dt { color: var(--muted); font-size: 12px; }
+.rc-card dd { margin: 0; font: 600 13px var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.rc-neg { color: #ffaba2; }
+.rc-pos { color: #6be5c8; }
+.rc-chart-section { margin-bottom: 18px; }
+.rc-legend { display: flex; flex-wrap: wrap; gap: 14px; font: 12px var(--mono); color: var(--muted); }
+.rc-swatch { display: inline-block; width: 18px; height: 0; vertical-align: middle; margin-right: 4px; border-top: 3px solid; }
+.rc-swatch.ideal { border-color: var(--slow); border-top-style: dashed; }
+.rc-swatch.real { border-color: var(--accent); }
+.rc-svg-wrap { padding: 12px 14px 8px; }
+.rc-svg-wrap svg { display: block; width: 100%; height: auto; }
+.rc-ledger-section { margin-bottom: 18px; }
+.rc-section-head { margin-bottom: 10px; }
+.rc-section-head h2 { font-size: 17px; font-weight: 680; }
+.rc-section-head p { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.rc-table-wrap { overflow-x: auto; border: 1px solid var(--edge); background: var(--panel); }
+.rc-table { width: 100%; border-collapse: collapse; font: 12px var(--mono); font-variant-numeric: tabular-nums; }
+.rc-table th, .rc-table td { padding: 8px 10px; border-bottom: 1px solid var(--edge); text-align: right; white-space: nowrap; }
+.rc-table th { background: var(--page); color: var(--muted); font-weight: 600; }
+.rc-table th:nth-child(-n+4), .rc-table td:nth-child(-n+4) { text-align: left; }
+.rc-status-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.rc-status-pill.filled { background: #143635; color: #6be5c8; }
+.rc-status-pill.unexecuted { background: #3b2d14; color: var(--signal); }
+.rc-status-pill.dropped { background: #3d1c22; color: #ffaba2; }
+.rc-limits {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.rc-limits h2 { font-size: 15px; font-weight: 680; margin-bottom: 8px; }
+.rc-limits ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; display: grid; gap: 5px; }
+.rc-json-preview pre {
+  margin: 8px 0 0;
+  padding: 12px;
+  max-height: 360px;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  font: 12px/1.45 var(--mono);
+  color: var(--ink);
+}

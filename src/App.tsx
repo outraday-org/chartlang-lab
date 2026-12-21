@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { MAX_IMPORT_BYTES, normalizeDailyCandles, SYNTHETIC_DAILY_CANDLES, type DailyCandle } from "./daily-ohlc";
 import { mountChart } from "./mount-chart";
 import { ScannerView } from "./ScannerView";
+import { ExecutionRealityCheckView } from "../examples/execution-reality-check/ExecutionRealityCheckView";
 import { ReplayActions } from "./ReplayActions";
 import { DEMO_REPLAY, type ReplayConfig, type ReplaySnapshot } from "./replay";
 import { DEFAULT_FAST_LENGTH, FAST_LENGTHS, STUDY_TITLES, type FastLength, type StudyReadings } from "./study";
@@ -25,7 +26,7 @@ export function App({ input = SYNTHETIC_DAILY_CANDLES }: { input?: unknown }) {
   const [imported, setImported] = useState<{ id: number; rows: DailyCandle[] }>();
   const [importError, setImportError] = useState<string>();
   const request = useRef(0);
-  const [scanner, setScanner] = useState(false);
+  const [view, setView] = useState<"study" | "scanner" | "reality-check">("study");
   const [restoreNav, setRestoreNav] = useState(false);
 
   async function importFile(file: File) {
@@ -70,9 +71,12 @@ export function App({ input = SYNTHETIC_DAILY_CANDLES }: { input?: unknown }) {
   </>;
 
   const sourceKey = imported ? `import-${imported.id}` : isDemo ? "demo" : "custom";
-  if (scanner) return <ScannerView onBack={() => { setRestoreNav(true); setScanner(false); }} />;
+  if (view === "scanner") return <ScannerView onBack={() => { setRestoreNav(true); setView("study"); }} />;
+  if (view === "reality-check") return <ExecutionRealityCheckView onBack={() => setView("study")} />;
   return <ChartView key={`${sourceKey}-${activeReplay ? "replay" : "inspect"}`}
-    openScanner={() => { ++request.current; setReplayConfig(undefined); setScanner(true); }} restoreNav={restoreNav}
+    openScanner={() => { ++request.current; setReplayConfig(undefined); setView("scanner"); }}
+    openRealityCheck={() => { ++request.current; setReplayConfig(undefined); setView("reality-check"); }}
+    restoreNav={restoreNav}
     sourceRows={imported?.rows ?? rows} dataError={imported ? null : error} sourceControls={sourceControls}
     replay={activeReplay} isDemo={isDemo} imported={Boolean(imported)} pickedLength={pickedLength} setPickedLength={setPickedLength}
     enterDemoReplay={() => enterReplay(DEMO_REPLAY)} exitReplay={() => setReplayConfig(undefined)} />;
@@ -110,10 +114,11 @@ type ChartViewProps = {
   enterDemoReplay: () => void;
   exitReplay: () => void;
   openScanner: () => void;
+  openRealityCheck: () => void;
   restoreNav: boolean;
 };
 
-function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, imported, pickedLength, setPickedLength, enterDemoReplay, exitReplay, openScanner, restoreNav }: ChartViewProps) {
+function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, imported, pickedLength, setPickedLength, enterDemoReplay, exitReplay, openScanner, openRealityCheck, restoreNav }: ChartViewProps) {
   const box = useRef<HTMLDivElement>(null);
   const scannerButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (restoreNav) scannerButton.current?.focus(); }, [restoreNav]);
@@ -222,6 +227,7 @@ function ChartView({ sourceRows, dataError, sourceControls, replay, isDemo, impo
           <img src={`${import.meta.env.BASE_URL}chartlang-logo.png`} width={480} height={86} alt="Chartlang" />
         </div>
         <div className="mast-meta"><span className="study-id">{replay ? "LAB 02" : "LAB 01"}</span><span className="simulated">{imported ? "Private local data" : isDemo ? "Simulated data" : "Supplied data"}</span>
+          <button type="button" className="lab-nav" onClick={openRealityCheck}>Reality Check</button>
           <button type="button" className="lab-nav" ref={scannerButton} onClick={openScanner}>Scanner</button></div>
       </header>
       <section className="intro" aria-labelledby="study-title">
